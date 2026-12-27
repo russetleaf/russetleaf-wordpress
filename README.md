@@ -92,6 +92,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/app" russetleaf-wordpress
 hadolint Dockerfile
 opengrep scan --config .opengrep/php.yml --error config wp-content www
 helm lint --strict chart
+ct lint --charts chart --validate-maintainers=false --check-version-increment=false
 docker build -t russetleaf-wordpress:local .
 container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
 python3 tools/merge_vex.py --out .vex/merged.openvex.json
