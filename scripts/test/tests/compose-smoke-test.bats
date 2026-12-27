@@ -28,6 +28,9 @@ case "$*" in
   *"SHOW SESSION STATUS"*) echo "${TLS_VERSION:-TLSv1.3}" ;;
   *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses" ;;
   *"redis status"*) echo "Status: Connected" ;;
+  *"user get rl-smoke-editor"*) exit 1 ;;
+  *"user create rl-smoke-editor"*) echo 2 ;;
+  *rest_do_request*) echo -n "${EDITOR_STATUSES:-200 200 }" ;;
   *"media import"*) echo 7 ;;
   *listObjectsV2*)
     if [[ ! -f "${DELETED_FLAG}" ]]; then
@@ -50,6 +53,8 @@ case "$*" in
     case "${url}" in
       *healthz) echo 200 ;;
       *xmlrpc.php) echo 403 ;;
+      *version.php) echo 403 ;;
+      *install.php) echo "${INSTALLER_STATUS:-403}" ;;
       *users) echo 401 ;;
       *posts) echo 200 ;;
       *author=1) echo 404 ;;
@@ -92,6 +97,22 @@ esac'
   run_isolated "${SCRIPT}" --no-color
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: wpdb reports Ssl_version TLSv1.3 (got: TLSv1.2)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "an editor refused the users routes fails with exit code 65" {
+  export EDITOR_STATUSES="401 401 "
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: an editor reads /wp/v2/users/me and the author list (got: 401 401 )"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "a web installer that answers fails with exit code 65" {
+  export INSTALLER_STATUS="200"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: the web installer, /wp-admin/install.php, is refused (403)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

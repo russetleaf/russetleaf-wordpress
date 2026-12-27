@@ -10,10 +10,12 @@ set -Eeuo pipefail
 #   - WordPress connects to MariaDB over TLSv1.3, and refuses a server whose certificate
 #     another CA signed;
 #   - the object cache is connected, and S3-Uploads and the project's plugins are loaded;
+#   - a signed-in editor reaches the users routes the block editor reads;
 #   - an upload lands in Moto's bucket with its thumbnails, and deleting it removes them;
 #   - the code cannot be written to, and the file manifest matches the plugins;
-#   - security.txt, the security headers, the blocked XML-RPC, users and author
-#     endpoints, the health check, mod_status (local only) and the metrics listener;
+#   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
+#     installer, users and author endpoints, the health check, mod_status (local only)
+#     and the metrics listener;
 #   - OpenTelemetry is off by default and records spans once turned on.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
@@ -262,6 +264,26 @@ function check_plugins() {
 }
 
 ########################################
+# Check that a signed-in editor reaches the users routes the block editor reads
+# (/wp/v2/users/me and the author list), through the REST server's dispatch, which
+# runs harden-users' rest_pre_dispatch filter
+# Arguments:
+#   None
+########################################
+function check_editor_rest() {
+  local editor statuses
+
+  log_step "The block editor's users routes, for an editor"
+  editor="$(in_wordpress wp user get rl-smoke-editor --field=ID 2>/dev/null ||
+    in_wordpress wp user create rl-smoke-editor rl-smoke-editor@example.com --role=editor --porcelain 2>&1 | tail -n 1 || true)"
+  # PHP code, expanded by PHP inside the container, not by bash
+  # shellcheck disable=SC2016
+  statuses="$(in_wordpress wp eval --user="${editor}" 'foreach (array("/wp/v2/users/me", "/wp/v2/users") as $route) { $request = new WP_REST_Request("GET", $route); if ("/wp/v2/users" === $route) { $request->set_param("who", "authors"); } echo rest_do_request($request)->get_status(), " "; }' 2>&1 || true)"
+  check "$([[ "${statuses}" == "200 200 " ]] && echo true || echo false)" \
+    "an editor reads /wp/v2/users/me and the author list (got: ${statuses})"
+}
+
+########################################
 # Check an upload: the file and its thumbnails in Moto's bucket, all removed on delete
 # Globals:
 #   BUCKET (read)
@@ -331,6 +353,10 @@ function check_http() {
   check "$(contains "${headers,,}" "x-content-type-options: nosniff")" "the home page sends X-Content-Type-Options"
 
   check "$([[ "$(status_of /xmlrpc.php)" == "403" ]] && echo true || echo false)" "xmlrpc.php is refused (403)"
+  check "$([[ "$(status_of /wp-includes/version.php)" == "403" ]] && echo true || echo false)" \
+    "an include-only file, /wp-includes/version.php, is refused (403)"
+  check "$([[ "$(status_of /wp-admin/install.php)" == "403" ]] && echo true || echo false)" \
+    "the web installer, /wp-admin/install.php, is refused (403)"
   # The Compose site keeps WordPress's default plain permalinks, so the REST API is
   # reached through ?rest_route= rather than /wp-json/.
   check "$([[ "$(status_of '/?rest_route=/wp/v2/users')" == "401" ]] && echo true || echo false)" "the REST users route is refused to visitors (401)"
@@ -395,6 +421,7 @@ function main() {
   start_setup
   check_database
   check_plugins
+  check_editor_rest
   check_media
   check_files
   check_http
