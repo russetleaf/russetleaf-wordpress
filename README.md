@@ -105,10 +105,10 @@ pre-commit run --all-files
 
 ## Releases
 
-Every push to `main` publishes a release (`.github/workflows/release.yml`), and so does the weekly rebuild (`rebuild.yml`), which picks up the base image's patches:
+Every push to `main` publishes a release (`.github/workflows/release.yml`), and so does the weekly rebuild (`rebuild.yml`). The base image is pinned by digest, so its operating-system and PHP patches arrive only when a Renovate pull request that moves the digest is merged; a rebuild alone uses the same base (whether those pull requests merge by themselves, or the weekly rebuild is dropped, is a decision pending). Only `refs/heads/main` publishes: a manual run from another branch publishes nothing.
 
 - **Versions** are `v<major>.<minor>.<patch>`, set by the workflow: the next patch, or the next minor or major version when the merged pull request carries the label `release:minor` or `release:major`. Nobody edits a version in a pull request; the chart's `version` and `appVersion` and the image's tag are the same.
-- **The build** runs in the reusable workflow `build.yml`: it pushes the image by digest (tags `v<version>` and `sha-<commit>`) and the chart to `oci://ghcr.io/russetleaf/charts`, signs both with cosign (keyless), attaches the SBOM (SPDX JSON) and the VEX document as signed attestations, adds the build provenance with `actions/attest`, verifies all of them on the pushed digests, and writes the release notes with the digests and the transparency-log entries.
+- **The build** runs in the reusable workflow `build.yml`. Its build jobs, which run the repository's code (the image's build, tests and scans, and the chart's lint and package), hold no publishing or signing credential; separate publish jobs, which run none of the repository's code, check that the artifact is the one tested (its SHA-256, and the image's config digest after the push), then push the image by digest (tags `v<version>` and `sha-<commit>`) and the chart to `oci://ghcr.io/russetleaf/charts`, signs both with cosign (keyless), attaches the SBOM (SPDX JSON) and the VEX document as signed attestations, adds the build provenance with `actions/attest`, verifies all of them on the pushed digests, and writes the release notes with the digests and the transparency-log entries.
 - **The signer** is always `https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main`. Verify a release with:
 
 ```bash
@@ -119,13 +119,14 @@ cosign verify \
   ghcr.io/russetleaf/russetleaf-wordpress@<digest>
 gh attestation verify oci://ghcr.io/russetleaf/russetleaf-wordpress@<digest> \
   --repo russetleaf/russetleaf-wordpress \
-  --signer-workflow russetleaf/russetleaf-wordpress/.github/workflows/build.yml
+  --signer-workflow russetleaf/russetleaf-wordpress/.github/workflows/build.yml \
+  --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
 ## Vulnerabilities
 
 - **WPScan** checks WordPress and the plugins and themes from WordPress's directory (Twenty Twenty-Five is the one theme until step 5.10's `russetleaf` theme replaces it) (`tools/wpscan_check.py`), on pull requests that change `composer.lock` or the `Dockerfile`, and weekly (`wpscan.yml`), which posts to `#rl-security`; `composer audit` covers the other Composer packages.
-- **Trivy** fails a pull request or a release on a critical vulnerability that has a fix (`--ignore-unfixed`), and on any secret; a critical with no fix yet gets a deadline issue, and a note in the risk register, from the weekly rebuild, which also picks up the fix when it lands. The CIS Docker report is for information only.
+- **Trivy** fails a pull request or a release on a critical vulnerability that has a fix (`--ignore-unfixed`), and on any secret; a critical with no fix yet gets a deadline issue, and a note in the risk register, from the weekly rebuild's scan, which covers every severity (a low or unrated vulnerability in CISA's KEV catalog still has the KEV deadline) and runs on the latest release even when the rebuild's build fails; the fix arrives with the Renovate pull request that moves the base image's digest. The CIS Docker report is for information only.
 - **Deadlines:** each finding not fixed at once gets an issue titled `[<severity>, due <YYYY-MM-DD>] <ID>` (`tools/deadline_issues.py`), due as [ADR 1011](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1011-update-strategy/) sets, and labeled `deadline:<severity>`. WPScan's free plan gives no severity, so its findings are treated as critical (48 hours) and labeled `deadline:unrated`; each one's **Actual severity on review** line is filled in when it is closed, so the weekly review can see how many unrated findings were in fact minor.
 - **Accepted findings** go in [`.vex/`](.vex/README.md) as OpenVEX statements, each with a review date.
 
