@@ -1,0 +1,31 @@
+# Every push to main publishes the next release (Phase 1 step 5.1, spec decision 8): the
+# image and the chart, signed and attested, built by the reusable workflow build.yml so
+# that every signature's identity is build.yml at refs/heads/main. A pull request labeled
+# release:minor or release:major raises that part of the version; otherwise the patch.
+# Only this job holds the write permissions (packages, attestations, the tag).
+
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One release at a time, shared with the weekly rebuild, so two runs never take the same
+# version
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      pull-requests: read
+    uses: ./.github/workflows/build.yml

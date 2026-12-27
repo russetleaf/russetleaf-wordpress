@@ -1,0 +1,66 @@
+<?xml version="1.0"?>
+<!--
+  PHP_CodeSniffer with the WordPress Coding Standards, on the project's own PHP: the
+  must-use plugins, the database drop-in, wp-config.php and the files Apache serves from
+  outside WordPress. The third-party plugins Composer installs are not the project's code.
+  This program is licensed under the terms of the GNU General Public License v3.0.
+-->
+<ruleset name="RussetLeaf">
+	<description>The WordPress Coding Standards for the RussetLeaf image's own code.</description>
+
+	<file>config/wp-config.php</file>
+	<file>wp-content/db.php</file>
+	<file>wp-content/mu-plugins/russetleaf-loader.php</file>
+	<file>wp-content/mu-plugins/harden-users</file>
+	<file>wp-content/mu-plugins/metrics</file>
+	<file>wp-content/mu-plugins/s3-endpoint</file>
+	<file>wp-content/mu-plugins/security-headers</file>
+	<file>wp-content/mu-plugins/smtp-ses</file>
+	<file>wp-content/mu-plugins/trace-ids</file>
+	<file>wp-content/mu-plugins/xmlrpc-off</file>
+	<file>www</file>
+
+	<arg name="extensions" value="php"/>
+	<arg name="colors"/>
+	<arg value="sp"/>
+
+	<config name="minimum_wp_version" value="7.2"/>
+	<config name="testVersion" value="8.5-"/>
+
+	<rule ref="WordPress">
+		<!-- The project's files are named after their folder (metrics/metrics.php), not class-*.php. -->
+		<exclude name="WordPress.Files.FileName"/>
+		<!-- Comments name things called "wordpress" in lower case: the Valkey user, the
+		     namespace, the Secret wordpress-db-active, the metrics' names. -->
+		<exclude name="WordPress.WP.CapitalPDangit.MisspelledInComment"/>
+	</rule>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="russetleaf"/>
+				<element value="default"/>
+			</property>
+		</properties>
+	</rule>
+
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="russetleaf"/>
+				<element value="RussetLeaf"/>
+			</property>
+		</properties>
+	</rule>
+
+	<!-- wp-config.php and db.php define what WordPress itself names. -->
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound">
+		<exclude-pattern>config/wp-config\.php</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound">
+		<exclude-pattern>config/wp-config\.php</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound">
+		<exclude-pattern>config/wp-config\.php</exclude-pattern>
+	</rule>
+</ruleset>

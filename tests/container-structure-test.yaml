@@ -1,0 +1,132 @@
+# container-structure-test for the built image (Phase 1 step 5.1): the user, the ports,
+# the expected files, and the tools that must be absent.
+#   container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
+# This program is licensed under the terms of the GNU General Public License v3.0.
+schemaVersion: 2.0.0
+
+metadataTest:
+  user: "10033:10033"
+  workdir: /usr/src/wordpress
+  exposedPorts: ["8080", "9118"]
+  cmd: ["apache2-foreground"]
+  envVars:
+    - key: OTEL_PHP_AUTOLOAD_ENABLED
+      value: "false"
+    - key: WP_CLI_CONFIG_PATH
+      value: /etc/wp-cli/config.yml
+
+fileExistenceTests:
+  - name: the project's wp-config.php, never empty
+    path: /usr/src/wordpress/wp-config.php
+    shouldExist: true
+    uid: 10033
+    gid: 10033
+    permissions: "-rw-r--r--"
+  - name: the database drop-in
+    path: /usr/src/wordpress/wp-content/db.php
+    shouldExist: true
+  - name: the object-cache drop-in, placed at build time
+    path: /usr/src/wordpress/wp-content/object-cache.php
+    shouldExist: true
+  - name: the must-use plugin loader
+    path: /usr/src/wordpress/wp-content/mu-plugins/russetleaf-loader.php
+    shouldExist: true
+  - name: S3-Uploads
+    path: /usr/src/wordpress/wp-content/mu-plugins/s3-uploads/s3-uploads.php
+    shouldExist: true
+  - name: Redis Object Cache
+    path: /usr/src/wordpress/wp-content/mu-plugins/redis-cache/redis-cache.php
+    shouldExist: true
+  - name: the metrics plugin
+    path: /usr/src/wordpress/wp-content/mu-plugins/metrics/metrics.php
+    shouldExist: true
+  - name: the vendor folder, outside the web root
+    path: /opt/russetleaf/vendor/autoload.php
+    shouldExist: true
+  - name: no vendor folder in the web root
+    path: /usr/src/wordpress/vendor
+    shouldExist: false
+  - name: security.txt
+    path: /opt/russetleaf/www/well-known/security.txt
+    shouldExist: true
+  - name: the file manifest
+    path: /opt/russetleaf/manifest/plugins.sha256
+    shouldExist: true
+  - name: the RDS CA bundle
+    path: /etc/russetleaf/rds/global-bundle.pem
+    shouldExist: true
+  - name: WP-CLI
+    path: /usr/local/bin/wp
+    shouldExist: true
+    permissions: "-rwxr-xr-x"
+  - name: the bundled anti-spam plugin removed
+    path: /usr/src/wordpress/wp-content/plugins/akismet
+    shouldExist: false
+  - name: Hello Dolly removed
+    path: /usr/src/wordpress/wp-content/plugins/hello.php
+    shouldExist: false
+  - name: the official config template removed
+    path: /usr/src/wordpress/wp-config-docker.php
+    shouldExist: false
+  - name: readme.html (which shows the version) removed
+    path: /usr/src/wordpress/readme.html
+    shouldExist: false
+  - name: no curl
+    path: /usr/bin/curl
+    shouldExist: false
+  - name: no wget
+    path: /usr/bin/wget
+    shouldExist: false
+  - name: no apt-get
+    path: /usr/bin/apt-get
+    shouldExist: false
+  - name: no apt
+    path: /usr/bin/apt
+    shouldExist: false
+  - name: no dpkg
+    path: /usr/bin/dpkg
+    shouldExist: false
+  - name: no pecl
+    path: /usr/local/bin/pecl
+    shouldExist: false
+  - name: no pear
+    path: /usr/local/bin/pear
+    shouldExist: false
+  - name: the package database kept, for Trivy and Syft
+    path: /var/lib/dpkg/status
+    shouldExist: true
+
+fileContentTests:
+  - name: Apache listens on 8080 and 9118 only
+    path: /etc/apache2/ports.conf
+    expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
+    excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
+  - name: security.txt names the contact and an expiry
+    path: /opt/russetleaf/www/well-known/security.txt
+    expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
+
+commandTests:
+  - name: runs as UID 10033
+    command: id
+    args: ["-u"]
+    expectedOutput: ["(?m)^10033$"]
+  - name: PHP 8.5 with the OpenTelemetry, mysqli and curl extensions
+    command: php
+    args: ["-m"]
+    expectedOutput: ["(?m)^opentelemetry$", "(?m)^mysqli$", "(?m)^curl$"]
+  - name: PHP 8.5
+    command: php
+    args: ["-r", "echo PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;"]
+    expectedOutput: ["^8\\.5$"]
+  - name: Apache's configuration is valid
+    command: apache2ctl
+    args: ["-t"]
+    expectedError: ["Syntax OK"]
+  - name: WP-CLI runs
+    command: wp
+    args: ["--version"]
+    expectedOutput: ["^WP-CLI "]
+  - name: no bundled themes
+    command: find
+    args: ["/usr/src/wordpress/wp-content/themes", "-mindepth", "1"]
+    expectedOutput: ["^$"]

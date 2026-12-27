@@ -1,0 +1,263 @@
+# The release build (Phase 1 step 5.1), a reusable workflow called by release.yml (every
+# push to main) and rebuild.yml (weekly). Running the build here, in a reusable workflow,
+# gives its provenance SLSA Build Level 3 as GitHub documents it, and makes every
+# signature's identity this file at refs/heads/main:
+#   https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+# which steps 5.3 and 5.7 and step 6.1's Kyverno policies verify, together with the
+# repository (--certificate-github-workflow-repository), since any public repository can
+# call a public reusable workflow.
+#
+# Jobs: version (the next v<major>.<minor>.<patch>, spec decision 8), image (build, test,
+# scan, push by digest, sign, SBOM, VEX and provenance attestations, verify), chart
+# (package, push by digest, sign, verify), release (the tag and the release notes).
+# The caller grants the permissions; each job takes only what it needs.
+
+name: build
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: The release published, v<major>.<minor>.<patch>
+        value: ${{ jobs.version.outputs.version }}
+      image-digest:
+        description: The image's digest
+        value: ${{ jobs.image.outputs.digest }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/russetleaf/russetleaf-wordpress
+  CHART_REGISTRY: oci://ghcr.io/russetleaf/charts
+  CHART_REF: ghcr.io/russetleaf/charts/russetleaf-wordpress
+  SIGNER_IDENTITY: https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
+  REPOSITORY: russetleaf/russetleaf-wordpress
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Work out the next version
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The labels of the pull request this commit merged (none for a weekly rebuild)
+          labels="$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" --jq '.[0].labels[].name' 2>/dev/null || true)"
+          version="$(python3 tools/next_version.py --tags "$(git tag --list 'v*')" --labels "${labels}")"
+          if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
+            echo "::error::the tag ${version} already exists"
+            exit 1
+          fi
+          echo "version=${version}" >>"${GITHUB_OUTPUT}"
+          echo "Releasing ${version}"
+
+  image:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      tlog: ${{ steps.sign.outputs.tlog }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: trivy cosign container-structure-test
+      - name: Build
+        env:
+          SHA: ${{ github.sha }}
+        run: >-
+          docker build --pull --provenance=false --sbom=false
+          --build-arg "IMAGE_VERSION=${VERSION}"
+          --label "org.opencontainers.image.revision=${SHA}"
+          -t russetleaf-wordpress:local .
+      - name: Check the image's structure
+        run: container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
+      - name: Merge the VEX statements
+        run: python3 tools/merge_vex.py --out .vex/merged.openvex.json --id "${VERSION}"
+      - name: Scan (critical vulnerabilities with a fix, and any secret, fail the release)
+        run: |
+          trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --vex .vex/merged.openvex.json russetleaf-wordpress:local
+          trivy image --scanners secret --exit-code 1 russetleaf-wordpress:local
+      - name: Push by digest
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "${ACTOR}" --password-stdin
+          # Versions are immutable: never overwrite a tag
+          if docker manifest inspect "${IMAGE}:${VERSION}" >/dev/null 2>&1; then
+            echo "::error::${IMAGE}:${VERSION} already exists"
+            exit 1
+          fi
+          docker tag russetleaf-wordpress:local "${IMAGE}:${VERSION}"
+          docker tag russetleaf-wordpress:local "${IMAGE}:sha-${SHA::7}"
+          docker push "${IMAGE}:${VERSION}"
+          docker push "${IMAGE}:sha-${SHA::7}"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE}:${VERSION}")"
+          digest="${digest#*@}"
+          [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=${digest}" >>"${GITHUB_OUTPUT}"
+          echo "Pushed ${IMAGE}@${digest}"
+      - name: Sign, and attach the SBOM and VEX as signed attestations
+        id: sign
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          ref="${IMAGE}@${DIGEST}"
+          trivy image --format spdx-json --output sbom.spdx.json "${ref}"
+          cosign sign --yes "${ref}" 2>&1 | tee sign.log
+          cosign attest --yes --type spdxjson --predicate sbom.spdx.json "${ref}" 2>&1 | tee -a sign.log
+          cosign attest --yes --type openvex --predicate .vex/merged.openvex.json "${ref}" 2>&1 | tee -a sign.log
+          # The transparency-log entries, for the release notes
+          echo "tlog=$(grep -oE 'tlog entry created with index: [0-9]+' sign.log | grep -oE '[0-9]+$' | paste -sd ' ' -)" >>"${GITHUB_OUTPUT}"
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Verify the signature, the attestations and the provenance on the pushed digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="${IMAGE}@${DIGEST}"
+          identity=(--certificate-identity "${SIGNER_IDENTITY}" --certificate-oidc-issuer "${OIDC_ISSUER}"
+            --certificate-github-workflow-repository "${REPOSITORY}")
+          cosign verify "${identity[@]}" "${ref}" >/dev/null
+          cosign verify-attestation --type spdxjson "${identity[@]}" "${ref}" >/dev/null
+          cosign verify-attestation --type openvex "${identity[@]}" "${ref}" >/dev/null
+          gh attestation verify "oci://${ref}" --repo "${REPOSITORY}" \
+            --signer-workflow "${REPOSITORY}/.github/workflows/build.yml"
+          echo "Verified ${ref}"
+
+  chart:
+    needs: [version, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      tlog: ${{ steps.sign.outputs.tlog }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: helm cosign
+      - name: Package and push by digest
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          helm lint --strict chart
+          helm package chart --version "${VERSION}" --app-version "${VERSION}" -d dist
+          echo "${GH_TOKEN}" | helm registry login ghcr.io -u "${ACTOR}" --password-stdin
+          helm push "dist/russetleaf-wordpress-${VERSION}.tgz" "${CHART_REGISTRY}" 2>&1 | tee push.log
+          digest="$(grep -oE 'sha256:[0-9a-f]{64}' push.log | head -n 1)"
+          [[ -n "${digest}" ]]
+          echo "digest=${digest}" >>"${GITHUB_OUTPUT}"
+      - name: Sign
+        id: sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          echo "${GH_TOKEN}" | cosign login ghcr.io -u "${ACTOR}" --password-stdin
+          cosign sign --yes "${CHART_REF}@${DIGEST}" 2>&1 | tee sign.log
+          echo "tlog=$(grep -oE 'tlog entry created with index: [0-9]+' sign.log | grep -oE '[0-9]+$' | paste -sd ' ' -)" >>"${GITHUB_OUTPUT}"
+      - name: Verify the signature on the pushed digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: >-
+          cosign verify --certificate-identity "${SIGNER_IDENTITY}"
+          --certificate-oidc-issuer "${OIDC_ISSUER}"
+          --certificate-github-workflow-repository "${REPOSITORY}"
+          "${CHART_REF}@${DIGEST}" >/dev/null
+
+  release:
+    needs: [version, image, chart]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE_DIGEST: ${{ needs.image.outputs.digest }}
+      CHART_DIGEST: ${{ needs.chart.outputs.digest }}
+      IMAGE_TLOG: ${{ needs.image.outputs.tlog }}
+      CHART_TLOG: ${{ needs.chart.outputs.tlog }}
+    steps:
+      - name: Write the release notes, then tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          links() {
+            local index
+            if [[ -z "$1" ]]; then
+              echo "  - Recorded in the Sigstore bundle attached to the artifact (\`cosign download attestation\`)"
+              return
+            fi
+            for index in $1; do
+              echo "  - [Rekor log index ${index}](https://search.sigstore.dev/?logIndex=${index})"
+            done
+          }
+          {
+            echo "## ${VERSION}"
+            echo
+            echo "- **Image:** \`${IMAGE}@${IMAGE_DIGEST}\` (tags \`${VERSION}\`, \`sha-${SHA::7}\`)"
+            echo "- **Chart:** \`${CHART_REF}@${CHART_DIGEST}\` (version \`${VERSION}\`)"
+            echo "- **Commit:** ${SHA}"
+            echo "- **Build:** ${RUN_URL}"
+            echo "- **Image signature, SBOM and VEX attestations, transparency log:**"
+            links "${IMAGE_TLOG}"
+            echo "- **Chart signature, transparency log:**"
+            links "${CHART_TLOG}"
+            echo
+            echo "Verify:"
+            echo
+            echo '```bash'
+            echo "cosign verify --certificate-identity ${SIGNER_IDENTITY} --certificate-oidc-issuer ${OIDC_ISSUER} --certificate-github-workflow-repository ${REPOSITORY} ${IMAGE}@${IMAGE_DIGEST}"
+            echo "gh attestation verify oci://${IMAGE}@${IMAGE_DIGEST} --repo ${REPOSITORY} --signer-workflow ${REPOSITORY}/.github/workflows/build.yml"
+            echo "cosign verify --certificate-identity ${SIGNER_IDENTITY} --certificate-oidc-issuer ${OIDC_ISSUER} --certificate-github-workflow-repository ${REPOSITORY} ${CHART_REF}@${CHART_DIGEST}"
+            echo '```'
+          } >notes.md
+          gh release create "${VERSION}" --repo "${REPOSITORY}" --target "${SHA}" --title "${VERSION}" --notes-file notes.md

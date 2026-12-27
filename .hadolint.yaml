@@ -1,0 +1,3 @@
+# hadolint (Dockerfile linting): warnings fail the check. Each ignored rule is ignored on
+# its own line in the Dockerfile, with the reason.
+failure-threshold: warning

@@ -1,0 +1,13 @@
+# The WordPress chart, versioned with the image (Phase 1 step 5.1; step 5.2 adds what it
+# deploys). The release workflow sets version and appVersion to the release,
+# v<major>.<minor>.<patch>, the same as the image's tag, when it packages the chart
+# (helm package --version --app-version); they are never edited by hand.
+apiVersion: v2
+name: russetleaf-wordpress
+description: The RussetLeaf WordPress site, from the russetleaf-wordpress image.
+type: application
+version: 0.0.0
+appVersion: "0.0.0"
+home: https://docs.russetleaf.dev/
+sources:
+  - https://github.com/russetleaf/russetleaf-wordpress

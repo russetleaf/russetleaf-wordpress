@@ -1,0 +1,60 @@
+# The weekly WPScan check (Phase 1 step 5.1, spec decision 4): WordPress and the plugins
+# and themes from WordPress's directory in composer.lock against WPScan's vulnerability
+# API (about four of the free plan's 25 calls a day). A finding opens an issue with its
+# 48-hour deadline (ADR 1011) and posts to Slack's #rl-security; a failed scan (a 429, an
+# outage) posts too, and the next week's run repeats it.
+# Secrets: WPSCAN_API_TOKEN (a repository secret, from the Bitwarden item
+# "WPScan russetleaf - API token"); SLACK_WEBHOOK_URL in the environment slack-security,
+# limited to main (deployment: false), as russetleaf-docs' advisory feed has it.
+
+name: wpscan
+
+on:
+  schedule:
+    # Mondays at 09:47 UTC (ADR 1062), 04:47 in New York in winter
+    - cron: "47 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    environment:
+      name: slack-security
+      deployment: false
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Scan, open deadline issues, and alert #rl-security
+        env:
+          WPSCAN_API_TOKEN: ${{ secrets.WPSCAN_API_TOKEN }}
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          post() {
+            curl -fsS -X POST -H 'Content-Type: application/json' \
+              --data "$(jq -n --arg text "$1" '{text: $text}')" "${SLACK_WEBHOOK_URL}" >/dev/null
+          }
+          status=0
+          python3 tools/wpscan_check.py --out findings.json >scan.log 2>&1 || status=$?
+          cat scan.log
+          case "${status}" in
+            0) ;;
+            1)
+              python3 tools/deadline_issues.py --wpscan findings.json --apply
+              post "WPScan: a known vulnerability affects russetleaf-wordpress (48-hour deadline, ADR 1011). $(grep '^VULNERABLE' scan.log | head -n 5 | tr '\n' ' ') ${RUN_URL}"
+              exit 1
+              ;;
+            *)
+              post "WPScan: the weekly scan of russetleaf-wordpress failed (exit ${status}); next week's run repeats it. ${RUN_URL}"
+              exit "${status}"
+              ;;
+          esac

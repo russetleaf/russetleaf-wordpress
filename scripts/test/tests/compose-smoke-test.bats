@@ -1,0 +1,106 @@
+#!/usr/bin/env bats
+# shellcheck source-path=SCRIPTDIR
+#
+# compose-smoke-test.bats
+#
+# Tests for compose-smoke-test.sh, with docker and curl stubbed: nothing is built,
+# started or requested. The docker stub answers each check as a working image would,
+# unless the test sets one of its variables, and logs every call.
+#
+# This program is licensed under the terms of the GNU General Public License v3.0.
+
+# shellcheck source=SCRIPTDIR/../../lib/bats-helpers.bash
+source "${BATS_TEST_DIRNAME}/../../lib/bats-helpers.bash"
+
+SCRIPT="${BATS_TEST_DIRNAME}/../compose-smoke-test.sh"
+
+function setup() {
+  make_isolated_bin
+  ln -s "$(command -v tail)" "${BIN}/tail"
+  export DOCKER_LOG="${BATS_TEST_TMPDIR}/docker.log"
+  export DELETED_FLAG="${BATS_TEST_TMPDIR}/deleted"
+  # The single quotes are the stub's own code, expanded when the stub runs.
+  # shellcheck disable=SC2016
+  stub_script docker '
+echo "$*" >>"${DOCKER_LOG}"
+case "$*" in
+  *wrong-ca*) echo "Error: Error establishing a database connection."; exit 1 ;;
+  *"SHOW SESSION STATUS"*) echo "${TLS_VERSION:-TLSv1.3}" ;;
+  *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses" ;;
+  *"redis status"*) echo "Status: Connected" ;;
+  *"media import"*) echo 7 ;;
+  *listObjectsV2*)
+    if [[ ! -f "${DELETED_FLAG}" ]]; then
+      printf "uploads/rl-smoke-test.png\nuploads/rl-smoke-test-150x150.png\nuploads/rl-smoke-test-300x225.png\n"
+    fi ;;
+  *"post delete"*) : >"${DELETED_FLAG}" ;;
+  *"touch /usr/src/wordpress"*) exit 1 ;;
+  *sha256sum*) echo manifest-ok ;;
+  *server-status*) echo "BusyWorkers: 1" ;;
+  *9118/metrics*) printf "wordpress_info{version=\"7.2\"} 1\nwordpress_cron_overdue_events 0\n" ;;
+  *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
+  *wp_remote_get*) echo done ;;
+  *) exit 0 ;;
+esac'
+  # shellcheck disable=SC2016
+  stub_script curl '
+url="${!#}"
+case "$*" in
+  *http_code*)
+    case "${url}" in
+      *healthz) echo 200 ;;
+      *xmlrpc.php) echo 403 ;;
+      *users) echo 401 ;;
+      *posts) echo 200 ;;
+      *author=1) echo 404 ;;
+      *server-status*) echo 403 ;;
+    esac ;;
+  *"-D -"*)
+    case "${url}" in
+      *security.txt) printf "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n" ;;
+      *) printf "HTTP/1.1 200 OK\r\nContent-Security-Policy-Report-Only: default-src\r\nX-Content-Type-Options: nosniff\r\n" ;;
+    esac ;;
+  *) echo "Contact: mailto:security@russetleaf.dev" ;;
+esac'
+}
+
+@test "--help shows the options and exit codes, and exits 0" {
+  run "${SCRIPT}" --help
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"Usage: compose-smoke-test.sh"* ]]
+  [[ "${output}" == *"Exit codes:"* ]]
+}
+
+@test "an unknown option exits 64" {
+  run "${SCRIPT}" --bogus
+  [ "${status}" -eq 64 ]
+  [[ "${output}" == *"invalid option: --bogus"* ]]
+}
+
+@test "every check passes against a working image, and the setup is stopped" {
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"Every check passed."* ]]
+  [[ "${output}" != *"FAIL"* ]]
+  grep -q -- "up --wait --detach --build" "${DOCKER_LOG}"
+  grep -q -- "run --rm install" "${DOCKER_LOG}"
+  grep -q -- "--profile install down -v" "${DOCKER_LOG}"
+}
+
+@test "a TLS version other than TLSv1.3 fails with exit code 65" {
+  export TLS_VERSION="TLSv1.2"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: wpdb reports Ssl_version TLSv1.3 (got: TLSv1.2)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "--keep leaves the setup running, and --no-build does not build" {
+  run_isolated "${SCRIPT}" --no-color --keep --no-build
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *"left running"* ]]
+  run grep -c -- "down -v" "${DOCKER_LOG}"
+  [ "${output}" = "0" ]
+  run grep -c -- "--build" "${DOCKER_LOG}"
+  [ "${output}" = "0" ]
+}

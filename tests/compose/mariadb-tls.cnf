@@ -1,0 +1,8 @@
+# MariaDB for the Compose test, as step 4.5 runs it: TLS 1.3 only (the MariaDB
+# Operator renders tls_version = TLSv1.3 with tls.enabled) and plain connections refused.
+[mariadb]
+ssl_ca = /etc/mysql/certs/ca.crt
+ssl_cert = /etc/mysql/certs/server.crt
+ssl_key = /etc/mysql/certs/server.key
+tls_version = TLSv1.3
+require_secure_transport = ON

@@ -1,0 +1,6 @@
+# Trivy's accepted secret and misconfiguration findings only (vulnerabilities go in .vex/
+# as OpenVEX statements). Each entry is one finding ID, with a comment above it giving the
+# reason, and "exp:YYYY-MM-DD" after it so that it fails again on that date:
+#
+#   # <reason>
+#   <ID> exp:YYYY-MM-DD
