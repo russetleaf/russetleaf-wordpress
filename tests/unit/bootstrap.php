@@ -66,6 +66,86 @@ function __( $text, $domain = 'default' ) {
 	return $text;
 }
 
+$GLOBALS['russetleaf_test_user'] = array(
+	'logged_in'    => false,
+	'capabilities' => array(),
+);
+
+/**
+ * Whether a user is signed in, as the test sets it in $GLOBALS['russetleaf_test_user'].
+ *
+ * @return bool
+ */
+function is_user_logged_in() {
+	return (bool) $GLOBALS['russetleaf_test_user']['logged_in'];
+}
+
+/**
+ * Whether the user has a capability, as the test sets it in
+ * $GLOBALS['russetleaf_test_user'].
+ *
+ * @param string $capability The capability.
+ * @return bool
+ */
+function current_user_can( $capability ) {
+	return in_array( $capability, $GLOBALS['russetleaf_test_user']['capabilities'], true );
+}
+
+/**
+ * WordPress's rest_authorization_required_code(): 403 for a signed-in user, else 401.
+ *
+ * @return int
+ */
+function rest_authorization_required_code() {
+	return is_user_logged_in() ? 403 : 401;
+}
+
+/**
+ * Whether the request is for an administration screen (never, in the tests).
+ *
+ * @return bool
+ */
+function is_admin() {
+	return false;
+}
+
+/**
+ * The parts of WordPress's WP_Error the plugins use.
+ */
+class WP_Error {
+	/**
+	 * The error's code, message and data.
+	 *
+	 * @param string $code    The code.
+	 * @param string $message The message.
+	 * @param mixed  $data    The data, such as array( 'status' => 401 ).
+	 */
+	public function __construct( public string $code = '', public string $message = '', public mixed $data = null ) {
+	}
+}
+
+/**
+ * The parts of WordPress's WP_REST_Request the plugins use.
+ */
+class WP_REST_Request {
+	/**
+	 * A request for a route.
+	 *
+	 * @param string $route The route, such as /wp/v2/users/me.
+	 */
+	public function __construct( private string $route ) {
+	}
+
+	/**
+	 * The request's route.
+	 *
+	 * @return string
+	 */
+	public function get_route() {
+		return $this->route;
+	}
+}
+
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/harden-users/harden-users.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';

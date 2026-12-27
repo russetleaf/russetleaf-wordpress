@@ -5,7 +5,10 @@
  * For visitors who are not signed in:
  *   - author archives and ?author=<id> answer 404 instead of redirecting to the
  *     author's name;
- *   - the REST API's users routes answer 401 unless the user may list users;
+ *   - the REST API's users routes answer 401 (a signed-in user is left to the REST API's
+ *     own permission checks, which the block editor needs: its core-data store reads
+ *     /wp/v2/users/me for the current user and /wp/v2/users/?who=authors&per_page=100
+ *     for the author list, in Gutenberg's packages/core-data/src/resolvers.ts);
  *   - the users sitemap is removed, and oEmbed responses carry no author name or URL;
  *   - a failed sign-in gives one message, whether the user exists or not.
  *
@@ -29,7 +32,9 @@ function is_users_route( string $route ): bool {
 }
 
 /**
- * Refuses the users routes to those who may not list users.
+ * Refuses the users routes to visitors who are not signed in. A signed-in user (an
+ * editor reading /wp/v2/users/me, or the author list) is left to the REST API's own
+ * permission checks.
  *
  * @param mixed            $result  The response so far (null to carry on).
  * @param \WP_REST_Server  $server  The server.
@@ -41,7 +46,7 @@ function guard_rest_users( $result, $server, $request ) {
 	if ( null !== $result || ! is_users_route( $request->get_route() ) ) {
 		return $result;
 	}
-	if ( current_user_can( 'list_users' ) ) {
+	if ( is_user_logged_in() ) {
 		return $result;
 	}
 	return new \WP_Error(
