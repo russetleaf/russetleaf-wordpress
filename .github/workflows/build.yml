@@ -162,6 +162,9 @@ jobs:
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
           install_args: cosign
+          # No cache: the publish jobs run none of the repository's code, and a cache
+          # entry written by another job of the run could reach the signing credentials.
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: image
@@ -274,7 +277,9 @@ jobs:
 
   # Push, sign and verify the packaged chart: none of the repository's code runs here
   chart-publish:
-    needs: [version, chart]
+    # The image must be published first: a chart whose appVersion names an image
+    # that was never pushed is never published or signed.
+    needs: [version, chart, image-publish]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -296,6 +301,8 @@ jobs:
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
           install_args: helm cosign
+          # No cache, as in image-publish.
+          cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: chart
@@ -310,6 +317,11 @@ jobs:
           package="dist/russetleaf-wordpress-${VERSION}.tgz"
           echo "${TGZ_SHA256}  ${package}" | sha256sum -c --strict -
           echo "${GH_TOKEN}" | helm registry login ghcr.io -u "${ACTOR}" --password-stdin
+          # Versions are immutable: never overwrite a chart version
+          if helm show chart "${CHART_REGISTRY}/russetleaf-wordpress" --version "${VERSION}" >/dev/null 2>&1; then
+            echo "::error::${CHART_REGISTRY}/russetleaf-wordpress:${VERSION} already exists"
+            exit 1
+          fi
           helm push "${package}" "${CHART_REGISTRY}" 2>&1 | tee push.log
           digest="$(grep -oE 'sha256:[0-9a-f]{64}' push.log | head -n 1)"
           [[ -n "${digest}" ]]
