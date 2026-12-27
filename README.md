@@ -41,7 +41,7 @@ Secrets are read from files, everything else from environment variables. Each `*
 |---|---|---|
 | Database host and name | `WORDPRESS_DB_HOST`, `WORDPRESS_DB_NAME` | `mariadb`, `wordpress` |
 | Database user and password (the Secret `wordpress-db-active`) | `WORDPRESS_DB_USER_FILE`, `WORDPRESS_DB_PASSWORD_FILE` | none |
-| The CA bundle MariaDB's certificate is checked with | `WORDPRESS_DB_SSL_CA` | `/etc/russetleaf/internal-ca/ca.crt` (trust-manager's `internal-ca-bundle`); `/etc/russetleaf/rds/global-bundle.pem` is in the image for AWS |
+| The CA bundle MariaDB's certificate is checked with | `WORDPRESS_DB_SSL_CA` | `/etc/russetleaf/internal-ca/ca.crt` (trust-manager's `internal-ca-bundle`); the RDS bundle for AWS is added in Phase 3 |
 | Database sign-in mode | `WORDPRESS_DB_AUTH` | `password` |
 | The eight keys and salts, one file each (`AUTH_KEY` and the others, at least 32 characters) | `WORDPRESS_SALTS_DIR` | `/run/secrets/wordpress-salts` |
 | Valkey host, port and ACL user | `WORDPRESS_REDIS_HOST`, `WORDPRESS_REDIS_PORT`, `WORDPRESS_REDIS_USER` | `valkey`, `6379`, `wordpress` |
@@ -124,9 +124,9 @@ gh attestation verify oci://ghcr.io/russetleaf/russetleaf-wordpress@<digest> \
 
 ## Vulnerabilities
 
-- **WPScan** checks WordPress and the plugins from WordPress's directory (`tools/wpscan_check.py`), on pull requests that change `composer.lock` or the `Dockerfile`, and weekly (`wpscan.yml`), which posts to `#rl-security`; `composer audit` covers the other Composer packages.
-- **Trivy** fails a pull request or a release on a critical vulnerability that has a fix, and on any secret; the weekly rebuild opens issues for what remains.
-- **Deadlines:** each finding not fixed at once gets an issue titled `[<severity>, due <YYYY-MM-DD>] <ID>` (`tools/deadline_issues.py`), due as [ADR 1011](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1011-update-strategy/) sets.
+- **WPScan** checks WordPress and the plugins and themes from WordPress's directory (Twenty Twenty-Five is the one theme until step 5.10's `russetleaf` theme replaces it) (`tools/wpscan_check.py`), on pull requests that change `composer.lock` or the `Dockerfile`, and weekly (`wpscan.yml`), which posts to `#rl-security`; `composer audit` covers the other Composer packages.
+- **Trivy** fails a pull request or a release on a critical vulnerability that has a fix (`--ignore-unfixed`), and on any secret; a critical with no fix yet gets a deadline issue, and a note in the risk register, from the weekly rebuild, which also picks up the fix when it lands. The CIS Docker report is for information only.
+- **Deadlines:** each finding not fixed at once gets an issue titled `[<severity>, due <YYYY-MM-DD>] <ID>` (`tools/deadline_issues.py`), due as [ADR 1011](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1011-update-strategy/) sets, and labeled `deadline:<severity>`. WPScan's free plan gives no severity, so its findings are treated as critical (48 hours) and labeled `deadline:unrated`; each one's **Actual severity on review** line is filled in when it is closed, so the weekly review can see how many unrated findings were in fact minor.
 - **Accepted findings** go in [`.vex/`](.vex/README.md) as OpenVEX statements, each with a review date.
 
 ## GHCR

@@ -28,8 +28,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ########################################
 # The files downloaded at build time, each checked against its SHA-256 checksum (a
-# mismatch fails the build): PIE 1.6.4, WP-CLI 3.0.1 (its release's .sha256 file), and
-# the RDS CA bundle
+# mismatch fails the build): PIE 1.6.4 and WP-CLI 3.0.1 (its release's .sha256 file).
+# The RDS CA bundle waits for Phase 3 (step 5.1 question 10A: nothing in Phase 1 uses it).
 ########################################
 FROM base AS downloads
 
@@ -38,11 +38,9 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 WORKDIR /downloads
 RUN curl -fsSL -o pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar \
   && curl -fsSL -o wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar \
-  && curl -fsSL -o rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
   && printf '%s  %s\n' \
     16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d pie.phar \
     9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161 wp-cli.phar \
-    90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b rds-global-bundle.pem \
     | sha256sum --check --strict -
 
 ########################################
@@ -105,7 +103,7 @@ LABEL org.opencontainers.image.title="russetleaf-wordpress" \
   org.opencontainers.image.description="The RussetLeaf WordPress image: read-only, non-root, port 8080" \
   org.opencontainers.image.source="https://github.com/russetleaf/russetleaf-wordpress" \
   org.opencontainers.image.url="https://docs.russetleaf.dev/" \
-  org.opencontainers.image.licenses="GPL-3.0-only" \
+  org.opencontainers.image.licenses="GPL-3.0-or-later" \
   org.opencontainers.image.version="${IMAGE_VERSION}"
 
 WORKDIR /usr/src/wordpress
@@ -149,15 +147,11 @@ COPY www/ /opt/russetleaf/www/
 # WP-CLI, for step 5.2's CronJob and Jobs and step 5.6's checks (step 5.2 decision 3)
 COPY --from=downloads --chmod=0755 /downloads/wp-cli.phar /usr/local/bin/wp
 
-# The RDS CA bundle (Phase 3; harmless on premises)
-COPY --from=downloads --chmod=0644 /downloads/rds-global-bundle.pem /etc/russetleaf/rds/global-bundle.pem
-
 # Apache: the object-cache drop-in placed now (wp redis enable would write to
 # wp-content at runtime), the sites and settings enabled, the docker-php configuration
 # pointed at the code path without .htaccess, and the runtime folders the chart mounts as
 # emptyDirs created for the user.
-RUN chmod 0755 /etc/russetleaf /etc/russetleaf/rds \
-  && cp wp-content/mu-plugins/redis-cache/includes/object-cache.php wp-content/object-cache.php \
+RUN cp wp-content/mu-plugins/redis-cache/includes/object-cache.php wp-content/object-cache.php \
   && a2enmod status rewrite \
   && a2disconf security serve-cgi-bin other-vhosts-access-log \
   && a2enconf russetleaf \
@@ -169,17 +163,18 @@ RUN chmod 0755 /etc/russetleaf /etc/russetleaf/rds \
   && chmod 0755 /run/apache2 /run/lock/apache2 \
   && chmod 0700 /var/lib/php/sessions
 
-# Ownership and permissions (spec decision 5): the code owned by the user, read-only in
-# practice since the root filesystem is mounted read-only; the base image's
-# world-writable permissions reset.
-RUN chown -R 10033:10033 /usr/src/wordpress \
+# Ownership and permissions (spec decision 5, and question 1A): the code owned by root and
+# only readable by the user, so the process cannot change its own code even if the root
+# filesystem were ever mounted writable; the base image's world-writable permissions reset.
+# Only the runtime folders above (and the chart's emptyDirs, such as /tmp) belong to the user.
+RUN chown -R 0:0 /usr/src/wordpress /opt/russetleaf \
   && find /usr/src/wordpress /opt/russetleaf -type d -exec chmod 0755 {} + \
   && find /usr/src/wordpress /opt/russetleaf -type f -exec chmod 0644 {} +
 
 # The file manifest step 5.6 checks: every file's SHA-256 under the plugins and
-# must-use plugins folders, and the two drop-ins, outside the web root.
+# must-use plugins and themes folders, and the two drop-ins, outside the web root.
 RUN mkdir -p /opt/russetleaf/manifest \
-  && find wp-content/plugins wp-content/mu-plugins wp-content/db.php wp-content/object-cache.php \
+  && find wp-content/plugins wp-content/mu-plugins wp-content/themes wp-content/db.php wp-content/object-cache.php \
     -type f -print0 | sort -z | xargs -0 sha256sum >/opt/russetleaf/manifest/plugins.sha256 \
   && chmod 0644 /opt/russetleaf/manifest/plugins.sha256
 

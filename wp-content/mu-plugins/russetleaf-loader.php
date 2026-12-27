@@ -3,7 +3,7 @@
  * Plugin Name: RussetLeaf loader
  * Description: Loads the must-use plugins kept in folders: the project's own and the two third-party plugins Composer installs here (S3-Uploads, Redis Object Cache), so none needs activating in the database or can be turned off from the admin screens.
  * Author: RussetLeaf
- * License: GPL-3.0-only
+ * License: GPL-3.0-or-later
  *
  * WordPress loads only the PHP files at the top of wp-content/mu-plugins; this file
  * loads the plugins in its folders, in this order.

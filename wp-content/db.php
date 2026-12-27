@@ -44,10 +44,11 @@ class RussetLeaf_DB extends wpdb {
 		if ( 'password' === $mode ) {
 			return array( (string) $this->dbuser, (string) $this->dbpassword );
 		}
-		// 'iam' is Phase 3's: an RDS IAM authentication token as the password, written after
-		// the step 1.6 test. Until then it is refused, so a wrong setting fails loudly.
+		// 'iam' is Phase 3's: an RDS IAM authentication token as the password, with the RDS CA
+		// bundle, which this image does not carry yet. Until then it is refused, so a wrong
+		// setting fails loudly.
 		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- the reason, in the logs only.
-		error_log( 'db.php: database.auth "' . $mode . '" is not supported by this image' );
+		error_log( 'db.php: database.auth "' . $mode . '" is not supported by this image; "iam" arrives with Phase 3 (the RDS CA bundle and IAM tokens), use "password"' );
 		return null;
 	}
 

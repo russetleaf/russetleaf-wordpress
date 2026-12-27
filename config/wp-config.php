@@ -79,7 +79,7 @@ define( 'DB_HOST', getenv_docker( 'WORDPRESS_DB_HOST', 'mariadb' ) );
 define( 'DB_CHARSET', 'utf8mb4' );
 define( 'DB_COLLATE', '' );
 // The CA bundle MariaDB's server certificate is checked with: trust-manager's
-// internal-ca-bundle ConfigMap on premises, the RDS bundle in the image on AWS.
+// internal-ca-bundle ConfigMap on premises (Phase 3 adds the RDS bundle for AWS).
 define( 'RUSSETLEAF_DB_SSL_CA', getenv_docker( 'WORDPRESS_DB_SSL_CA', '/etc/russetleaf/internal-ca/ca.crt' ) );
 // How db.php signs in: "password" (built now); "iam" is Phase 3's extension point.
 define( 'RUSSETLEAF_DB_AUTH', getenv_docker( 'WORDPRESS_DB_AUTH', 'password' ) );
@@ -114,6 +114,10 @@ if ( false !== getenv( 'WP_SITEURL' ) ) {
 }
 // Code changes only by a new image: no plugin or theme installs, updates or edits.
 define( 'DISALLOW_FILE_MODS', russetleaf_env_bool( 'DISALLOW_FILE_MODS', true ) );
+// The theme a fresh install activates: Twenty Twenty-Five, the one theme the image ships
+// until step 5.10's russetleaf theme replaces it (step 5.1 question 4A); WordPress 7.2's own
+// default, ipsum, is removed with the other bundled themes.
+define( 'WP_DEFAULT_THEME', 'twentytwentyfive' );
 define( 'DISALLOW_FILE_EDIT', true );
 define( 'AUTOMATIC_UPDATER_DISABLED', true );
 define( 'WP_AUTO_UPDATE_CORE', false );

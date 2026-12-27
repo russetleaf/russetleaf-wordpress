@@ -16,11 +16,11 @@ metadataTest:
       value: /etc/wp-cli/config.yml
 
 fileExistenceTests:
-  - name: the project's wp-config.php, never empty
+  - name: the project's wp-config.php, owned by root and only readable by the user
     path: /usr/src/wordpress/wp-config.php
     shouldExist: true
-    uid: 10033
-    gid: 10033
+    uid: 0
+    gid: 0
     permissions: "-rw-r--r--"
   - name: the database drop-in
     path: /usr/src/wordpress/wp-content/db.php
@@ -52,9 +52,9 @@ fileExistenceTests:
   - name: the file manifest
     path: /opt/russetleaf/manifest/plugins.sha256
     shouldExist: true
-  - name: the RDS CA bundle
+  - name: no RDS CA bundle until Phase 3
     path: /etc/russetleaf/rds/global-bundle.pem
-    shouldExist: true
+    shouldExist: false
   - name: WP-CLI
     path: /usr/local/bin/wp
     shouldExist: true
@@ -126,7 +126,11 @@ commandTests:
     command: wp
     args: ["--version"]
     expectedOutput: ["^WP-CLI "]
-  - name: no bundled themes
+  - name: only Twenty Twenty-Five (from composer.lock) among the themes, until step 5.10
     command: find
-    args: ["/usr/src/wordpress/wp-content/themes", "-mindepth", "1"]
-    expectedOutput: ["^$"]
+    args: ["/usr/src/wordpress/wp-content/themes", "-mindepth", "1", "-maxdepth", "1"]
+    expectedOutput: ["^/usr/src/wordpress/wp-content/themes/twentytwentyfive\\n?$"]
+  - name: the code owned by root, so the user cannot change it
+    command: sh
+    args: ["-c", "stat -c '%u:%g' /usr/src/wordpress /usr/src/wordpress/wp-content /opt/russetleaf/www | sort -u; touch /usr/src/wordpress/x 2>&1 || true"]
+    expectedOutput: ["^0:0\\n.*Permission denied"]

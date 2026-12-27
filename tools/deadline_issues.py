@@ -11,8 +11,11 @@ deadline ADR 1011 sets, counted from the date the advisory was published:
   - low or unrated: no deadline (the next routine update), so no issue.
 Each issue is titled "[<severity>, due <YYYY-MM-DD>] <ID>" (WPScan's free plan gives no
 severity, so its findings are "unrated", or "kev" when in the catalog), which
-russetleaf-docs' tools/progress_report.py reads for the weekly review. An ID that already
-has an issue, open or closed, gets no second one.
+russetleaf-docs' tools/progress_report.py reads for the weekly review, and labeled
+"deadline:<severity>" (step 5.1 question 7A: an unrated WordPress finding is treated as
+critical, 48 hours, and its "deadline:unrated" label lets the weekly review count them, with
+the "Actual severity on review" line filled in when each is closed). An ID that already has
+an issue, open or closed, gets no second one.
 
 Without --apply, it prints the issues it would open and changes nothing.
 
@@ -90,6 +93,7 @@ def issues(findings, kev_ids, now):
         label, when = due
         planned.append({
             'id': item['id'],
+            'label': f'deadline:{label}',
             'title': f"[{label}, due {when:%Y-%m-%d}] {item['id']}",
             'body': '\n'.join([
                 f"{item['title']}".strip() or item['id'],
@@ -101,10 +105,17 @@ def issues(findings, kev_ids, now):
                 f"- **In CISA's KEV catalog:** {'yes' if item['id'] in kev_ids else 'no'}",
                 f"- **Deadline:** {when:%Y-%m-%d %H:%M} UTC (ADR 1011)",
                 f"- **Advisory:** {item['url']}",
+                '- **Actual severity on review:** <critical|high|medium|low> (filled in when '
+                'the issue is closed)',
                 '',
                 'Fix by the deadline; where no fix exists by then, reduce the risk another way and '
                 'record it in the risk register, or accept it in `.vex/` with a review date.',
-            ]),
+            ] + ([] if item['fixed_in'] else [
+                '',
+                'No fixed release exists yet, so the release gate (`--ignore-unfixed`) let it '
+                'through: add a note to the risk register now, and the weekly rebuild picks up '
+                'the fix when it lands.',
+            ])),
         })
     return planned
 
@@ -149,7 +160,10 @@ def main(argv=None):
             print(f"exists: {issue['id']}")
             continue
         if args.apply:
-            subprocess.run(['gh', 'issue', 'create', '--title', issue['title'], '--body', issue['body']], check=True)
+            subprocess.run(['gh', 'label', 'create', issue['label'], '--force',
+                            '--description', 'A vulnerability deadline (ADR 1011)'], check=True)
+            subprocess.run(['gh', 'issue', 'create', '--title', issue['title'], '--body', issue['body'],
+                            '--label', issue['label']], check=True)
         print(f"{'opened' if args.apply else 'would open'}: {issue['title']}")
     print(f'{len(planned)} finding(s) with a deadline')
     return 0

@@ -23,6 +23,8 @@ node_modules/
 # them from composer.lock)
 /wp-content/mu-plugins/redis-cache/
 /wp-content/mu-plugins/s3-uploads/
+# Twenty Twenty-Five, installed by Composer until step 5.10 (not the project's own theme)
+/wp-content/themes/twentytwentyfive/
 # The release workflow's merged VEX document and the build's outputs
 /.vex/merged.openvex.json
 /dist/

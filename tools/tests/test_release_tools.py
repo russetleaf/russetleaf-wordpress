@@ -142,6 +142,16 @@ class DeadlineIssuesTest(unittest.TestCase):
         planned = deadline_issues.issues(deadline_issues.from_trivy(report), set(), NOW)
         self.assertEqual([i['title'] for i in planned], ['[critical, due 2026-12-08] CVE-2026-6653'])
         self.assertIn('`libxml2` 2.9.14', planned[0]['body'])
+        self.assertEqual(planned[0]['label'], 'deadline:critical')
+        self.assertIn('Actual severity on review', planned[0]['body'])
+        self.assertIn('add a note to the risk register now', planned[0]['body'])
+
+    def test_unrated_wordpress_finding_is_labeled_for_counting(self):
+        item = {'id': 'WPVDB-1', 'source': 'wpscan', 'component': 'x', 'installed': '1', 'fixed_in': '2',
+                'severity': None, 'published': '2026-12-01T10:00:00Z', 'title': 't', 'url': 'u', 'wordpress': True}
+        planned = deadline_issues.issues([item], set(), NOW)
+        self.assertEqual(planned[0]['label'], 'deadline:unrated')
+        self.assertTrue(planned[0]['title'].startswith('[unrated, due 2026-12-03]'))
 
     def test_existing_ids_are_read_from_titles(self):
         class Done:

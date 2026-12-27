@@ -45,8 +45,8 @@ $russetleaf_command = array(
 	'install',
 	'--url=' . (string) getenv( 'WP_HOME' ),
 	'--title=RussetLeaf (Compose test)',
-	'--admin_user=compose-admin',
-	'--admin_email=compose-admin@example.com',
+	'--admin_user=rl-ci-admin-test',
+	'--admin_email=rl-ci-admin-test@example.com',
 	'--skip-email',
 	'--quiet',
 );
