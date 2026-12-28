@@ -41,6 +41,34 @@ tests:
           path: spec.template.spec.containers[0].command[2]
           pattern: admin_password
 
+  - it: sets the permalink structure /%postname%/ on every sync, when it differs, without --hard
+    template: templates/install-job.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_PERMALINK_STRUCTURE
+            value: /%postname%/
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'fi\n# Every sync: the permalink structure'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: '"\$\(wp option get permalink_structure\)" != "\$\{RUSSETLEAF_PERMALINK_STRUCTURE\}"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp rewrite structure "\$\{RUSSETLEAF_PERMALINK_STRUCTURE\}"\n'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: '--hard|exit 0'
+
+  - it: refuses a permalink structure without its slashes
+    template: templates/install-job.yaml
+    set:
+      install.permalinkStructure: "%postname%"
+    asserts:
+      - failedTemplate: {}
+
   - it: installs with the administrator rl-admin and the configured address
     template: templates/install-job.yaml
     asserts:

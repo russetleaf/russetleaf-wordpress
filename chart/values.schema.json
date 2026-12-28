@@ -98,6 +98,11 @@
           "type": "string",
           "pattern": "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+)?$"
         },
+        "permalinkStructure": {
+          "description": "The permalink structure the Job sets on every sync when it differs (spec 8.9).",
+          "type": "string",
+          "pattern": "^/([-a-z0-9_%]+/)+$"
+        },
         "backoffLimit": { "type": "integer", "minimum": 0, "maximum": 10 },
         "activeDeadlineSeconds": { "type": "integer", "minimum": 60 }
       }
