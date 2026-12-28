@@ -1,0 +1,136 @@
+{{- /*
+The Deployment wordpress (step 5.2): Apache and PHP on 8080 with the metrics listener on
+9118, and the apache_exporter sidecar on 9117. Two replicas, one per node role, rolled one
+pod at a time with a surge of one, so the database connections stay within
+workers x (replicas + 1) during an update. Sync wave 0: its Secrets (wave -1) exist
+first, and the HTTPRoute (wave 1) waits for it to be healthy.
+- readiness: /readyz answers 200 only when WordPress is installed and its database
+  answers, so pods on an empty database never count as ready;
+- liveness: /healthz (Apache and PHP only), so a database outage does not restart pods.
+- The rotation job restarts this Deployment (kubectl rollout restart); the Application
+  ignores the restart annotation (ADR 1047).
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "russetleaf-wordpress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        {{- include "russetleaf-wordpress.labels" . | nindent 8 }}
+        app.kubernetes.io/component: web
+    spec:
+      {{- include "russetleaf-wordpress.podCommon" . | nindent 6 }}
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.placement.nodeLabelValues }}
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: {{ $.Values.placement.nodeLabel }}
+                    operator: In
+                    values:
+                      {{- toYaml . | nindent 22 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: {{ $.Values.placement.nodeLabel }}
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              {{- include "russetleaf-wordpress.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: web
+          # Spread each ReplicaSet's pods on their own, so the surge pod of an update
+          # is not held back by the old ReplicaSet's pods.
+          matchLabelKeys:
+            - pod-template-hash
+      {{- end }}
+      containers:
+        - name: wordpress
+          image: {{ include "russetleaf-wordpress.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+            - name: metrics
+              containerPort: 9118
+              protocol: TCP
+          env:
+            {{- include "russetleaf-wordpress.env" . | nindent 12 }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # The gateway stops sending requests before Apache stops.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.resources.wordpress | nindent 12 }}
+          securityContext:
+            {{- include "russetleaf-wordpress.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            {{- include "russetleaf-wordpress.volumeMounts" . | nindent 12 }}
+        {{- if .Values.exporter.enabled }}
+        - name: apache-exporter
+          image: {{ include "russetleaf-wordpress.exporterImage" . }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - --scrape_uri=http://127.0.0.1:8080/server-status?auto
+            - --web.listen-address=:{{ .Values.exporter.port }}
+          ports:
+            - name: exporter
+              containerPort: {{ .Values.exporter.port }}
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: exporter
+            periodSeconds: 20
+          livenessProbe:
+            tcpSocket:
+              port: exporter
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources.exporter | nindent 12 }}
+          securityContext:
+            {{- include "russetleaf-wordpress.containerSecurityContext" . | nindent 12 }}
+        {{- end }}
+      volumes:
+        {{- include "russetleaf-wordpress.volumes" . | nindent 8 }}

@@ -1,0 +1,24 @@
+# Production-shaped values for the chart's checks: helm lint, ct lint and the Checkov scan
+# of the rendered chart (pull-request.yml) render every object the on-premises overlay
+# turns on, with a placeholder digest and example names. The real values are in
+# russetleaf-gitops/apps/wordpress/overlays/onprem/values.yaml.
+fullnameOverride: wordpress
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+site:
+  url: https://example.com
+install:
+  adminEmail: wordpress-admin@example.com
+media:
+  bucket: rl-ci-media-test
+  bucketUrl: https://media.example.com
+exporter:
+  image:
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+httpRoute:
+  hostnames:
+    - example.com
+    - www.example.com
+networkPolicy:
+  s3Names:
+    - rl-ci-media-test.s3.amazonaws.com
