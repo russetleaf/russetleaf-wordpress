@@ -21,14 +21,17 @@ tests:
           path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
           value: BeforeHookCreation
 
-  - it: upgrades only when the dry run reports an upgrade to do
+  - it: upgrades only when the dry run reports an upgrade to a higher db version
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].command[2]
           pattern: 'report="\$\(wp core update-db --dry-run\)"'
       - matchRegex:
           path: spec.template.spec.containers[0].command[2]
-          pattern: "if grep -q 'WordPress database will be upgraded' <<<\"\\$\\{report\\}\"; then\\n  wp core update-db\\n"
+          pattern: "pattern='will be upgraded from db version \\(\\[0-9\\]\\+\\) to \\(\\[0-9\\]\\+\\)'"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'BASH_REMATCH\[2\] > BASH_REMATCH\[1\]\)\); then\n  wp core update-db\n'
 
   - it: runs the site's image with the pods' security context and the jobs' resources
     asserts:

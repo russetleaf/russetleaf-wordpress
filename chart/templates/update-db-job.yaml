@@ -5,9 +5,11 @@ healthy, so it runs against the new pods' code. WordPress applies a core schema 
 (a new $wp_db_version) only when someone runs the upgrade, from the admin screens or
 with WP-CLI; this Job does it, so production's schema follows the code.
 - Changes nothing unless `wp core update-db --dry-run` reports "WordPress database will
-  be upgraded from db version <old> to <new>.", which happens only after a release that
-  changes $wp_db_version; otherwise it prints WP-CLI's "already at latest db version"
-  and exits.
+  be upgraded from db version <old> to <new>." with <new> above <old>, which happens
+  only after a release that raises $wp_db_version; otherwise it prints WP-CLI's report
+  and exits. After a rollback to older code over a newer schema (the rollback runbooks),
+  the dry run reports an "upgrade" to the lower version, and the Job leaves the
+  database alone rather than let older code write its lower db_version.
 - The database was backed up seconds before the rollout by the Application's PreSync
   hook (russetleaf-gitops, apps/wordpress/base/backup-presync.yaml), the restore point
   if the upgrade must be undone (the rollback runbooks' schema-change path).
@@ -50,7 +52,8 @@ spec:
               set -euo pipefail
               report="$(wp core update-db --dry-run)"
               echo "${report}"
-              if grep -q 'WordPress database will be upgraded' <<<"${report}"; then
+              pattern='will be upgraded from db version ([0-9]+) to ([0-9]+)'
+              if [[ "${report}" =~ ${pattern} ]] && ((BASH_REMATCH[2] > BASH_REMATCH[1])); then
                 wp core update-db
               else
                 echo "No database upgrade to do"
