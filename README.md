@@ -25,7 +25,7 @@ What is in it:
 | `mu-plugins/metrics/` | `wordpress_cron_overdue_events`, `wordpress_object_cache_hit_ratio`, `wordpress_info` and three counts, on port 9118 only, cached for a minute |
 | `mu-plugins/s3-endpoint/` | Points S3-Uploads at a test endpoint (Moto) when `S3_UPLOADS_ENDPOINT` is set |
 | `mu-plugins/security-headers/` | The Content-Security-Policy in report-only mode, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy (HSTS is set at the edge) |
-| `mu-plugins/privacy-exports/` | Personal-data exports written to the media bucket's root, `wp-personal-data-exports/`, outside the `uploads/` prefix the media distribution reads (`RUSSETLEAF_PRIVACY_EXPORTS=bucket-root`, the default; `uploads` keeps WordPress's folder). Built for option A of [step 5.2](https://docs.russetleaf.dev/specs/phase-1/5.2-wordpress-deployment/)'s decision 8, which is still pending |
+| `mu-plugins/privacy-exports/` | Where personal-data exports are written, for [step 5.2](https://docs.russetleaf.dev/specs/phase-1/5.2-wordpress-deployment/)'s decision 8, which is still pending, so there is no default: `RUSSETLEAF_PRIVACY_EXPORTS=bucket-root` (option A) writes them to the media bucket's root, `wp-personal-data-exports/`, outside the `uploads/` prefix the media distribution reads; `uploads` (option B) keeps WordPress's folder; unset or any other value, while S3-Uploads is on, refuses every export with an error before WordPress writes the file |
 | `mu-plugins/smtp-ses/` | WordPress's mail through the SES SMTP endpoint with STARTTLS, the credentials from files |
 | `mu-plugins/trace-ids/` | Adds the active span's trace and span IDs to PHP's log lines, when tracing is on |
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
@@ -57,7 +57,7 @@ Secrets are read from files, everything else from environment variables. Each `*
 | File changes and WP-Cron on page views | `DISALLOW_FILE_MODS`, `DISABLE_WP_CRON` | `true`, `false` |
 | Apache workers (each holds one database connection) | `APACHE_MAX_REQUEST_WORKERS` | `10` |
 | Tracing | `OTEL_PHP_AUTOLOAD_ENABLED` and the other `OTEL_*` variables | `false` |
-| Where personal-data exports are written (step 5.2's decision 8, pending) | `RUSSETLEAF_PRIVACY_EXPORTS` | `bucket-root` (option A); `uploads` keeps WordPress's folder |
+| Where personal-data exports are written (step 5.2's decision 8, pending) | `RUSSETLEAF_PRIVACY_EXPORTS` | none: exports are refused until it is `bucket-root` (option A) or `uploads` (option B); the chart refuses to render without `privacyExports.location` |
 
 The object cache uses `INFO`, which the Valkey `wordpress` user needs allowed (`+info`, step 5.1's decision 6, a change to step 4.5's values in `russetleaf-gitops`). Behind the gateway, WordPress builds HTTPS links when `X-Forwarded-Proto` is `https`.
 

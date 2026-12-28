@@ -169,11 +169,16 @@
       }
     },
     "privacyExports": {
-      "description": "Where personal-data exports are written (spec 5.2, decision 8, pending): bucket-root (8A, recommended) or uploads (WordPress's default).",
+      "description": "Where personal-data exports are written (spec 5.2, decision 8, pending): bucket-root (8A) or uploads (8B). No default: location is required until decision 8 is answered, so a site's values must set it.",
       "type": "object",
       "additionalProperties": false,
+      "required": ["location"],
       "properties": {
-        "location": { "type": "string", "enum": ["bucket-root", "uploads"] }
+        "location": {
+          "description": "Required while spec 5.2's decision 8 is pending: bucket-root (8A) or uploads (8B).",
+          "type": "string",
+          "enum": ["bucket-root", "uploads"]
+        }
       }
     },
     "replicaCount": { "type": "integer", "minimum": 1, "maximum": 4 },

@@ -32,8 +32,8 @@ site:
 # site denies /wp-admin/install.php, so the site is never installable from a browser.
 install:
   enabled: true
-  # The administrator's user name. PENDING (spec 5.2): the naming-standard rule for
-  # WordPress users (rl-<role>) is proposed to the operator; rl-admin is the proposal.
+  # The administrator's user name, from the naming standard's rule for WordPress users,
+  # rl-<role> (decided on 2026-12-27).
   adminUser: rl-admin
   # The administrator's address: a Google group (spec 5.2), so WordPress's notices reach
   # the operator through SES.
@@ -98,15 +98,15 @@ mail:
   from: ""
   fromName: ""
 
-# Where personal-data exports are written (spec decision 8, finding 12c).
-#   bucket-root  (8A) the must-use plugin privacy-exports moves them to
-#                <bucket>/wp-personal-data-exports/, outside the uploads/ prefix, which
-#                the media distribution cannot read
-#   uploads      WordPress's default, <bucket>/uploads/wp-personal-data-exports/ (8B,
-#                which relies on a Deny in the bucket policy instead)
-# PENDING: decision 8 waits on the operator; bucket-root is the recommendation (8A).
-privacyExports:
-  location: bucket-root
+# Where personal-data exports are written (spec decision 8, finding 12c). location has
+# no default: decision 8 is PENDING, so the chart refuses to render until a site's
+# values set it (values.schema.json requires it), and the must-use plugin
+# privacy-exports writes no export without it.
+#   bucket-root  (8A) the plugin moves them to <bucket>/wp-personal-data-exports/,
+#                outside the uploads/ prefix, which the media distribution cannot read
+#   uploads      (8B) WordPress's default, <bucket>/uploads/wp-personal-data-exports/,
+#                which relies on a Deny in the bucket policy instead
+privacyExports: {}
 
 replicaCount: 2
 

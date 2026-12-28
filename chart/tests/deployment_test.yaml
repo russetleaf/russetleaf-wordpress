@@ -126,13 +126,26 @@ tests:
             name: DISABLE_WP_CRON
             value: "true"
 
-  - it: writes personal-data exports at the bucket root by default (decision 8, option A)
+  - it: passes the site's personal-data exports location to the image (decision 8)
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
           content:
             name: RUSSETLEAF_PRIVACY_EXPORTS
             value: bucket-root
+
+  - it: refuses to render without a personal-data exports location, while decision 8 is pending
+    set:
+      privacyExports.location: null
+    asserts:
+      - failedTemplate:
+          errorPattern: location
+
+  - it: refuses a location other than bucket-root or uploads
+    set:
+      privacyExports.location: root
+    asserts:
+      - failedTemplate: {}
 
   - it: probes readiness on /readyz and liveness on /healthz
     asserts:
