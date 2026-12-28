@@ -36,7 +36,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "russetleaf-wordpress.labels" . | nindent 8 }}
+        {{- include "russetleaf-wordpress.podLabels" . | nindent 8 }}
         app.kubernetes.io/component: web
     spec:
       {{- include "russetleaf-wordpress.podCommon" . | nindent 6 }}

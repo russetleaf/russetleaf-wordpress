@@ -30,7 +30,7 @@ spec:
       template:
         metadata:
           labels:
-            {{- include "russetleaf-wordpress.labels" . | nindent 12 }}
+            {{- include "russetleaf-wordpress.podLabels" . | nindent 12 }}
             app.kubernetes.io/component: cron
         spec:
           {{- include "russetleaf-wordpress.podCommon" . | nindent 10 }}

@@ -31,13 +31,25 @@ This program is licensed under the terms of the GNU General Public License v3.0.
 {{- end -}}
 {{- end -}}
 
-{{/* The labels Kyverno requires (naming standard). */}}
+{{/*
+The labels Kyverno requires (naming standard: app.kubernetes.io/name and part-of; Kyverno
+fills env in from the namespace), with part-of wordpress as on the database's and the
+cache's objects (step 4.5), and the release's version on the objects themselves.
+*/}}
 {{- define "russetleaf-wordpress.labels" -}}
-app.kubernetes.io/name: wordpress
-app.kubernetes.io/part-of: russetleaf
-app.kubernetes.io/instance: {{ .Release.Name }}
+{{ include "russetleaf-wordpress.podLabels" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | trunc 63 | trimSuffix "-" }}
+{{- end -}}
+
+{{/*
+The pods' labels: the same without the version, so a pod's identity (in Cilium's
+policies, Prometheus's series and Checkov's baseline) does not change with each release.
+*/}}
+{{- define "russetleaf-wordpress.podLabels" -}}
+app.kubernetes.io/name: wordpress
+app.kubernetes.io/part-of: wordpress
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{/* The labels that select the pods of one component (web, cron or install). */}}
