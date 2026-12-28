@@ -13,7 +13,8 @@ require_once dirname( __DIR__, 2 ) . '/vendor/autoload.php';
 
 define( 'ABSPATH', '/usr/src/wordpress/' );
 
-$GLOBALS['russetleaf_test_hooks'] = array();
+$GLOBALS['russetleaf_test_hooks']   = array();
+$GLOBALS['russetleaf_test_removed'] = array();
 
 /**
  * Records a filter.
@@ -54,6 +55,43 @@ $GLOBALS['russetleaf_test_json_errors'] = array();
 function wp_send_json_error( $data = null ) {
 	$GLOBALS['russetleaf_test_json_errors'][] = $data;
 	throw new RuntimeException( 'wp_send_json_error' );
+}
+
+/**
+ * Records a removed action, in $GLOBALS['russetleaf_test_removed'].
+ *
+ * @param string   $hook     The hook.
+ * @param callable $callback The callback.
+ * @param int      $priority The priority.
+ * @return true
+ */
+function remove_action( $hook, $callback, $priority = 10 ) {
+	$GLOBALS['russetleaf_test_removed'][ $hook ][] = array( $callback, $priority );
+	return true;
+}
+
+/**
+ * WordPress's esc_attr(), reduced to the HTML escaping it does.
+ *
+ * @param string $text The text.
+ * @return string
+ */
+function esc_attr( $text ) {
+	return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+}
+
+/**
+ * WordPress's esc_url(), reduced to refusing anything but http and https and escaping
+ * the HTML characters.
+ *
+ * @param string $url The URL.
+ * @return string
+ */
+function esc_url( $url ) {
+	if ( 1 !== preg_match( '#^https?://#', (string) $url ) ) {
+		return '';
+	}
+	return htmlspecialchars( (string) $url, ENT_QUOTES, 'UTF-8' );
 }
 
 /**
@@ -161,10 +199,13 @@ class WP_REST_Request {
 }
 
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/harden-users/harden-users.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/lock-site-editor/lock-site-editor.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/privacy-exports/privacy-exports.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/security-headers/security-headers.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/site-meta/site-meta.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/smtp-ses/smtp-ses.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/trace-ids/trace-ids.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/xmlrpc-off/xmlrpc-off.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/themes/russetleaf/functions.php';

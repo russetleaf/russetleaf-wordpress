@@ -115,10 +115,11 @@ if ( false !== getenv( 'WP_SITEURL' ) ) {
 }
 // Code changes only by a new image: no plugin or theme installs, updates or edits.
 define( 'DISALLOW_FILE_MODS', russetleaf_env_bool( 'DISALLOW_FILE_MODS', true ) );
-// The theme a fresh install activates: Twenty Twenty-Five, the one theme the image ships
-// until step 5.10's russetleaf theme replaces it (step 5.1 question 4A); WordPress 7.2's own
-// default, ipsum, is removed with the other bundled themes.
-define( 'WP_DEFAULT_THEME', 'twentytwentyfive' );
+// The theme a fresh install activates, and the one WordPress falls back to if the active
+// theme is ever missing: russetleaf, the one theme the image ships (step 5.10, which
+// replaced Twenty Twenty-Five); WordPress 7.2's own default, ipsum, is removed with the
+// other bundled themes. The chart's sync step activates it on every sync too.
+define( 'WP_DEFAULT_THEME', 'russetleaf' );
 define( 'DISALLOW_FILE_EDIT', true );
 define( 'AUTOMATIC_UPDATER_DISABLED', true );
 define( 'WP_AUTO_UPDATE_CORE', false );

@@ -1,0 +1,17 @@
+/*
+Theme Name: RussetLeaf
+Theme URI: https://github.com/russetleaf/russetleaf-wordpress
+Author: RussetLeaf
+Author URI: https://russetleaf.dev/
+Description: The block theme of russetleaf.dev (Phase 1 step 5.10): the system font stack, a russet palette with a light and a dark mode chosen by each visitor's own setting, and nothing loaded from any other host. The logo and icons are copied into assets/brand/ by the image build; they are reserved and not covered by this theme's license.
+Requires at least: 7.2
+Tested up to: 7.2
+Requires PHP: 8.5
+Version: 1.0.0
+License: GNU General Public License v3.0 or later
+License URI: https://www.gnu.org/licenses/gpl-3.0.html
+Text Domain: russetleaf
+
+This program is licensed under the terms of the GNU General Public License v3.0.
+The styles are in theme.json.
+*/

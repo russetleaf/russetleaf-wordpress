@@ -27,7 +27,8 @@ echo "$*" >>"${DOCKER_LOG}"
 case "$*" in
   *wrong-ca*) echo "Error: Error establishing a database connection."; exit 1 ;;
   *"SHOW SESSION STATUS"*) echo "${TLS_VERSION:-TLSv1.3}" ;;
-  *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports" ;;
+  *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports,site-meta,lock-site-editor" ;;
+  *"option get stylesheet"*) echo "${ACTIVE_THEME:-russetleaf}" ;;
   *"redis status"*) echo "Status: Connected" ;;
   *"user get rl-smoke-editor"*) exit 1 ;;
   *"user create rl-smoke-editor"*) echo 2 ;;
@@ -75,7 +76,11 @@ case "$*" in
       *security.txt) printf "HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\n" ;;
       *) printf "HTTP/1.1 200 OK\r\nContent-Security-Policy-Report-Only: default-src\r\nX-Content-Type-Options: nosniff\r\n" ;;
     esac ;;
-  *) echo "Contact: mailto:security@russetleaf.dev" ;;
+  *)
+    case "${url}" in
+      */) printf "<link rel=\"icon\" href=\"%s/wp-content/themes/russetleaf/assets/brand/rl-icon.svg\" type=\"image/svg+xml\">\n<meta property=\"og:image\" content=\"%s/wp-content/themes/russetleaf/assets/brand/rl-share-1200x630.png\">\n" "${url%/}" "${url%/}" ;;
+      *) echo "Contact: mailto:security@russetleaf.dev" ;;
+    esac ;;
 esac'
 }
 
@@ -115,6 +120,14 @@ esac'
   run_isolated "${SCRIPT}" --no-color
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: an editor reads /wp/v2/users/me and the author list (got: 401 401 )"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "another active theme fails with exit code 65" {
+  export ACTIVE_THEME="twentytwentyfive"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: the russetleaf theme is active, from WP_DEFAULT_THEME (got: twentytwentyfive)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

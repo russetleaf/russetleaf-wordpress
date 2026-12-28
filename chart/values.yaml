@@ -49,6 +49,16 @@ install:
   backoffLimit: 3
   activeDeadlineSeconds: 600
 
+# The active theme (step 5.10): the only design setting kept in the database. The
+# wordpress-install Job activates it on every sync when another theme is active, in its
+# own step, so it runs even where install.enabled is false (staging, whose overlay turns
+# the first-run install off, step 5.6), and the Job is rendered whenever either is on.
+theme:
+  # The theme's folder name in the image (wp-content/themes/<active>).
+  active: russetleaf
+  # Activate theme.active on every sync; true in production and staging.
+  activateOnSync: true
+
 database:
   # How db.php signs in: "password" (the Secret wordpress-db-active); "iam" is Phase 3's
   # extension point and is refused by the image until then.

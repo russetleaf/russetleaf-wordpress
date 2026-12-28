@@ -22,8 +22,7 @@
         "open-telemetry/opentelemetry-auto-wordpress": "^0.3.1",
         "open-telemetry/sdk": "^1.21",
         "php-http/guzzle7-adapter": "^1.1",
-        "wpackagist-plugin/redis-cache": "^3.1.2",
-        "wpackagist-theme/twentytwentyfive": "^1.5"
+        "wpackagist-plugin/redis-cache": "^3.1.2"
     },
     "require-dev": {
         "dealerdirect/phpcodesniffer-composer-installer": "^1.2",

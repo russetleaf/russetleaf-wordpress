@@ -260,12 +260,16 @@ function check_plugins() {
   local loaded status
 
   log_step "Plugins and object cache"
-  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : "", function_exists("RussetLeaf\\PrivacyExports\\register") ? "privacy-exports" : ""));' 2>&1 || true)"
-  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports")" \
+  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : "", function_exists("RussetLeaf\\PrivacyExports\\register") ? "privacy-exports" : "", function_exists("RussetLeaf\\SiteMeta\\register") ? "site-meta" : "", function_exists("RussetLeaf\\LockSiteEditor\\register") ? "lock-site-editor" : ""));' 2>&1 || true)"
+  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports,site-meta,lock-site-editor")" \
     "S3-Uploads and the project's must-use plugins are loaded (got: ${loaded})"
 
   status="$(in_wordpress wp redis status 2>&1 || true)"
   check "$(contains "${status}" "Status: Connected")" "Redis Object Cache is connected to Valkey"
+
+  status="$(in_wordpress wp option get stylesheet 2>&1 || true)"
+  check "$([[ "${status}" == "russetleaf" ]] && echo true || echo false)" \
+    "the russetleaf theme is active, from WP_DEFAULT_THEME (got: ${status})"
 }
 
 ########################################
@@ -360,6 +364,12 @@ function check_http() {
   headers="$(curl -s -D - -o /dev/null "${SITE}/" || true)"
   check "$(contains "${headers,,}" "content-security-policy-report-only:")" "the home page sends the report-only Content-Security-Policy"
   check "$(contains "${headers,,}" "x-content-type-options: nosniff")" "the home page sends X-Content-Type-Options"
+  body="$(curl -s "${SITE}/" || true)"
+  # The theme's URLs are built from WP_HOME (localhost), so only their paths are matched.
+  check "$(contains "${body}" '/wp-content/themes/russetleaf/assets/brand/rl-share-1200x630.png">')" \
+    "the home page has the Open Graph image from the theme (site-meta)"
+  check "$(contains "${body}" '/wp-content/themes/russetleaf/assets/brand/rl-icon.svg" type="image/svg+xml">')" \
+    "the home page links the SVG icon from the theme (site-meta)"
 
   check "$([[ "$(status_of /xmlrpc.php)" == "403" ]] && echo true || echo false)" "xmlrpc.php is refused (403)"
   check "$([[ "$(status_of /wp-includes/version.php)" == "403" ]] && echo true || echo false)" \

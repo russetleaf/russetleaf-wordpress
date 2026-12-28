@@ -19,10 +19,12 @@ foreach (
 	array(
 		// The project's own.
 		'harden-users/harden-users.php',
+		'lock-site-editor/lock-site-editor.php',
 		'metrics/metrics.php',
 		'privacy-exports/privacy-exports.php',
 		's3-endpoint/s3-endpoint.php',
 		'security-headers/security-headers.php',
+		'site-meta/site-meta.php',
 		'smtp-ses/smtp-ses.php',
 		'trace-ids/trace-ids.php',
 		'xmlrpc-off/xmlrpc-off.php',

@@ -125,3 +125,67 @@ tests:
       - equal:
           path: automountServiceAccountToken
           value: false
+
+  - it: activates the russetleaf theme on every sync, only when another theme is active (step 5.10)
+    template: templates/install-job.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_THEME
+            value: russetleaf
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'if wp theme is-active "\$\{RUSSETLEAF_THEME\}"; then\n'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'else\n  wp theme activate "\$\{RUSSETLEAF_THEME\}"\nfi\n$'
+
+  - it: still renders the Job for the theme where the first-run install is off (staging, step 5.6)
+    template: templates/install-job.yaml
+    set:
+      install.enabled: false
+      install.adminEmail: ""
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp core install|wp rewrite structure'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp theme activate "\$\{RUSSETLEAF_THEME\}"'
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_ADMIN_EMAIL
+            value: ""
+
+  - it: leaves the theme alone when theme.activateOnSync is false
+    template: templates/install-job.yaml
+    set:
+      theme.activateOnSync: false
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp theme'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp core install'
+
+  - it: renders no Job when both the install and the theme activation are off
+    template: templates/install-job.yaml
+    set:
+      install.enabled: false
+      theme.activateOnSync: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses a theme name that is not a folder name
+    template: templates/install-job.yaml
+    set:
+      theme.active: "../twentytwentyfive"
+    asserts:
+      - failedTemplate: {}

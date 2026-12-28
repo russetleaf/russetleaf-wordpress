@@ -111,6 +111,21 @@
         "activeDeadlineSeconds": { "type": "integer", "minimum": 60 }
       }
     },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "description": "The theme the Job activates (step 5.10): its folder name under wp-content/themes in the image.",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "activateOnSync": {
+          "description": "Activate theme.active on every sync when another theme is active; true in production and staging.",
+          "type": "boolean"
+        }
+      }
+    },
     "database": {
       "type": "object",
       "additionalProperties": false,
