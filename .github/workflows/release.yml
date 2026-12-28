@@ -101,6 +101,17 @@ jobs:
         run: |
           url="$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" --jq '.[0].html_url // empty' 2>/dev/null || true)"
           echo "url=${url}" >>"${GITHUB_OUTPUT}"
+      # create-github-app-token v3.5.0 falls back to another way of signing in when the
+      # private key is empty, so an unset secret or variable must stop the job here.
+      - name: Check the App's key and Client ID are set
+        env:
+          HAS_KEY: ${{ secrets.PROMOTION_APP_PRIVATE_KEY != '' }}
+          CLIENT_ID: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+        run: |
+          if [[ "${HAS_KEY}" != true || -z "${CLIENT_ID}" ]]; then
+            echo "::error::PROMOTION_APP_PRIVATE_KEY or PROMOTION_APP_CLIENT_ID is not set in the release environment"
+            exit 1
+          fi
       - name: Get an installation token for the russetleaf-promotion App, on russetleaf-gitops only
         id: app-token
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
