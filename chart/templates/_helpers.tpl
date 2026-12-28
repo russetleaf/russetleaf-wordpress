@@ -127,7 +127,7 @@ The WordPress container's environment: settings as variables, secrets as files (
 - name: WORDPRESS_REDIS_DISABLED
   value: "true"
 {{- end }}
-# Keeps one release's cache keys apart from another's on a shared Valkey (staging).
+# Keeps one release's cache keys apart from another's if Valkey is ever shared.
 - name: WORDPRESS_CACHE_KEY_SALT
   value: {{ printf "%s:" .Release.Namespace | quote }}
 {{- if .Values.media.enabled }}
