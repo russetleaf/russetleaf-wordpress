@@ -148,6 +148,8 @@ gh attestation verify oci://ghcr.io/russetleaf/russetleaf-wordpress@<digest> \
   --source-ref refs/heads/main --deny-self-hosted-runners
 ```
 
+- **Promotion:** once a release from `release.yml` is published, its `promote` job verifies the image's and the chart's signatures again, then, as the GitHub App `russetleaf-promotion`, opens a pull request on `russetleaf-gitops` titled `Promote russetleaf-wordpress <version>`, from the branch `promote/wordpress-<version>`. Its one commit, made through GitHub's API so that GitHub signs it, changes only the image's digest in `apps/wordpress/overlays/onprem/values.yaml` and the chart's digest in `bootstrap/onprem/wordpress.yaml`, and its body is a normal change's **Change** section with the release notes, the digests and the transparency-log entries ([step 5.3 spec](https://docs.russetleaf.dev/specs/phase-1/5.3-image-promotion/)). The App's key is the secret `PROMOTION_APP_PRIVATE_KEY` of the environment `release`, which only `main` can use, and its Client ID the environment's variable `PROMOTION_APP_CLIENT_ID`. The weekly rebuild's releases are not promoted: a Renovate pull request that moves the base image publishes, and promotes, a release of its own.
+
 ## Vulnerabilities
 
 - **WPScan** checks WordPress and the plugins and themes from WordPress's directory (Twenty Twenty-Five is the one theme until step 5.10's `russetleaf` theme replaces it) (`tools/wpscan_check.py`), on pull requests that change `composer.lock` or the `Dockerfile`, and weekly (`wpscan.yml`), which posts to `#rl-security`; `composer audit` covers the other Composer packages.

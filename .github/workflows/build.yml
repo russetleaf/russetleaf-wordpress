@@ -2,7 +2,8 @@
 # push to main) and rebuild.yml (weekly). Running the build here, in a reusable workflow,
 # makes every signature's identity this file at refs/heads/main:
 #   https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
-# which steps 5.3 and 5.7 and step 6.1's Kyverno policies verify, together with the
+# which steps 5.3 (release.yml's promote job) and 5.7 and step 6.1's Kyverno policies
+# verify, together with the
 # repository (--certificate-github-workflow-repository), since any public repository can
 # call a public reusable workflow.
 #
@@ -34,6 +35,15 @@ on:
       image-digest:
         description: The image's digest
         value: ${{ jobs.image-publish.outputs.digest }}
+      image-tlog:
+        description: The transparency-log indexes of the image's signature and attestations
+        value: ${{ jobs.image-publish.outputs.tlog }}
+      chart-digest:
+        description: The chart's digest
+        value: ${{ jobs.chart-publish.outputs.digest }}
+      chart-tlog:
+        description: The transparency-log indexes of the chart's signature
+        value: ${{ jobs.chart-publish.outputs.tlog }}
 
 permissions:
   contents: read
