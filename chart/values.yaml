@@ -63,8 +63,11 @@ database:
   # writes into labeled namespaces; MariaDB's server certificate is checked with it.
   caConfigMap: internal-ca-bundle
 
-# The object cache: Valkey's ACL user (step 4.5).
+# The object cache: Valkey's ACL user (step 4.5). Off (staging, step 5.6), the pods get
+# no Valkey settings, Secret or egress rule, and WordPress runs without a persistent
+# object cache (WP_REDIS_DISABLED).
 cache:
+  enabled: true
   host: valkey
   port: 6379
   user: wordpress

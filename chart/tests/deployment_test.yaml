@@ -99,6 +99,31 @@ tests:
                 - key: wordpress
                   path: password
 
+  - it: with the cache off (staging), mounts no Valkey Secret and sets WORDPRESS_REDIS_DISABLED
+    set:
+      cache.enabled: false
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: wordpress-cache
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: wordpress-cache
+          any: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_REDIS_DISABLED
+            value: "true"
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WORDPRESS_REDIS_PASSWORD_FILE
+          any: true
+
   - it: reads the database credentials from wordpress-db-active as files
     asserts:
       - contains:

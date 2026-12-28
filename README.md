@@ -48,6 +48,7 @@ Secrets are read from files, everything else from environment variables. Each `*
 | The eight keys and salts, one file each (`AUTH_KEY` and the others, at least 32 characters) | `WORDPRESS_SALTS_DIR` | `/run/secrets/wordpress-salts` |
 | Valkey host, port and ACL user | `WORDPRESS_REDIS_HOST`, `WORDPRESS_REDIS_PORT`, `WORDPRESS_REDIS_USER` | `valkey`, `6379`, `wordpress` |
 | Valkey password | `WORDPRESS_REDIS_PASSWORD_FILE` | none |
+| No persistent object cache (`WP_REDIS_DISABLED`), where there is no Valkey (staging, step 5.6) | `WORDPRESS_REDIS_DISABLED` | `false` |
 | Media bucket, region and URL | `S3_UPLOADS_BUCKET`, `S3_UPLOADS_REGION`, `S3_UPLOADS_BUCKET_URL` | none, `us-east-1`, none (`https://media.russetleaf.dev` on premises) |
 | Media access key | `S3_UPLOADS_KEY_FILE`, `S3_UPLOADS_SECRET_FILE` | none |
 | A test S3 endpoint (Moto) | `S3_UPLOADS_ENDPOINT` | unset in production |
@@ -93,7 +94,7 @@ scripts/test/compose-smoke-test.sh
 | Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: `wp core install --quiet --skip-email` on an empty database, nothing once installed |
 | CronJob `<fullname>-cron` | `wp cron event run --due-now` every 5 minutes |
 | HTTPRoute `<fullname>` | The site's hostnames on the public Gateway, in sync wave 1, after the Job |
-| CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway (8080) and Prometheus (9117, 9118) only, the kubelet's probes being allowed by Cilium itself; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |
+| CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway (8080) and Prometheus (9117, 9118) only, the kubelet's probes being allowed by Cilium itself; egress to DNS, MariaDB, Valkey (unless `cache.enabled` is `false`, as on staging), S3, SES and the OTLP collector only |
 | Service, ServiceAccount, PodDisruptionBudget, ServiceMonitor | The site on port 80 and the two metrics ports; no token; one replica kept through a drain; Prometheus's scrape of 9117 and 9118 |
 
 The `helm-unittest` suites in `chart/tests/` check these objects.

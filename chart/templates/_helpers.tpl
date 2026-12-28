@@ -112,6 +112,7 @@ The WordPress container's environment: settings as variables, secrets as files (
   value: /etc/russetleaf/internal-ca/ca.crt
 - name: WORDPRESS_SALTS_DIR
   value: /run/secrets/wordpress-salts
+{{- if .Values.cache.enabled }}
 - name: WORDPRESS_REDIS_HOST
   value: {{ .Values.cache.host | quote }}
 - name: WORDPRESS_REDIS_PORT
@@ -120,6 +121,12 @@ The WordPress container's environment: settings as variables, secrets as files (
   value: {{ .Values.cache.user | quote }}
 - name: WORDPRESS_REDIS_PASSWORD_FILE
   value: /run/secrets/wordpress-cache/password
+{{- else }}
+# No Valkey (staging, step 5.6): wp-config.php sets WP_REDIS_DISABLED, so the drop-in
+# loads no persistent cache and WordPress keeps its own in-memory one.
+- name: WORDPRESS_REDIS_DISABLED
+  value: "true"
+{{- end }}
 # Keeps one release's cache keys apart from another's on a shared Valkey (staging).
 - name: WORDPRESS_CACHE_KEY_SALT
   value: {{ printf "%s:" .Release.Namespace | quote }}
@@ -168,9 +175,11 @@ The WordPress container's environment: settings as variables, secrets as files (
 - name: wordpress-db
   mountPath: /run/secrets/wordpress-db
   readOnly: true
+{{- if .Values.cache.enabled }}
 - name: wordpress-cache
   mountPath: /run/secrets/wordpress-cache
   readOnly: true
+{{- end }}
 - name: wordpress-salts
   mountPath: /run/secrets/wordpress-salts
   readOnly: true
@@ -208,6 +217,7 @@ The WordPress container's environment: settings as variables, secrets as files (
         path: username
       - key: password
         path: password
+{{- if .Values.cache.enabled }}
 - name: wordpress-cache
   secret:
     secretName: {{ .Values.cache.secretName }}
@@ -215,6 +225,7 @@ The WordPress container's environment: settings as variables, secrets as files (
     items:
       - key: {{ .Values.cache.secretKey }}
         path: password
+{{- end }}
 - name: wordpress-salts
   secret:
     secretName: {{ .Values.salts.secretName }}

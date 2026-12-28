@@ -33,6 +33,21 @@ tests:
             - port: "9117"
               protocol: TCP
 
+  - it: with the cache off (staging), has no egress rule for Valkey
+    template: templates/networkpolicy.yaml
+    set:
+      cache.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+      - equal:
+          path: spec.egress[1].toPorts[0].ports[0].port
+          value: "3306"
+      - equal:
+          path: spec.egress[2].toFQDNs[0].matchName
+          value: rl-ci-media-test.s3.amazonaws.com
+
   - it: allows egress to DNS with Cilium's DNS rule, MariaDB, Valkey, S3 and SES only
     template: templates/networkpolicy.yaml
     asserts:

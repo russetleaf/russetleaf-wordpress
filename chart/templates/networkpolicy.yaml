@@ -9,7 +9,7 @@ complete:
   allow all communication from the local host of all local endpoints", unless the agent
   runs with --allow-localhost=policy (its default is "auto"), which the cluster's Cilium
   values do not set. If they ever do, the host entity must be added on 8080 and 9117;
-- egress: MariaDB and Valkey in the release's namespace, DNS through kube-dns (Cilium's
+- egress: MariaDB and Valkey (when the cache is on) in the release's namespace, DNS through kube-dns (Cilium's
   DNS rule, which toFQDNs needs to learn the names' addresses), S3 and the SES SMTP
   endpoint by DNS name, and the OpenTelemetry collector when set. Nothing else: no
   WordPress.org update checks, no outbound HTTP from plugins.
@@ -74,6 +74,7 @@ spec:
         - ports:
             - port: "3306"
               protocol: TCP
+    {{- if .Values.cache.enabled }}
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: {{ .Release.Namespace }}
@@ -84,6 +85,7 @@ spec:
         - ports:
             - port: {{ .Values.cache.port | quote }}
               protocol: TCP
+    {{- end }}
     {{- if and .Values.media.enabled $np.s3Names }}
     - toFQDNs:
         {{- range $np.s3Names }}

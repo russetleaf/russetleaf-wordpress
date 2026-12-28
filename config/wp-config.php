@@ -10,7 +10,7 @@
  * Files (each variable's *_FILE form names the file; the defaults are the chart's paths):
  *   WORDPRESS_DB_USER_FILE, WORDPRESS_DB_PASSWORD_FILE  the Secret wordpress-db-active
  *   WORDPRESS_SALTS_DIR                                 the eight keys and salts, one file each
- *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user
+ *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user (unless WORDPRESS_REDIS_DISABLED)
  *   S3_UPLOADS_KEY_FILE, S3_UPLOADS_SECRET_FILE         the media bucket's access key
  *   WORDPRESS_SMTP_USER_FILE, WORDPRESS_SMTP_PASSWORD_FILE  the SES SMTP credentials
  *   WORDPRESS_DB_SSL_CA                                 the CA bundle MariaDB's certificate is checked with
@@ -129,6 +129,9 @@ define( 'WP_DEBUG_DISPLAY', false );
 define( 'WP_DEBUG_LOG', false );
 
 // ** The object cache: Valkey through Redis Object Cache's Predis client ** //
+// Off where there is no Valkey (staging, step 5.6): the drop-in then defines no cache
+// functions and WordPress loads its own non-persistent cache.
+define( 'WP_REDIS_DISABLED', russetleaf_env_bool( 'WORDPRESS_REDIS_DISABLED', false ) );
 define( 'WP_REDIS_HOST', getenv_docker( 'WORDPRESS_REDIS_HOST', 'valkey' ) );
 define( 'WP_REDIS_PORT', (int) getenv_docker( 'WORDPRESS_REDIS_PORT', '6379' ) );
 define( 'WP_REDIS_CLIENT', 'predis' );
