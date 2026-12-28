@@ -141,6 +141,18 @@ commandTests:
     command: apache2ctl
     args: ["-M"]
     expectedOutput: ["(?m)^ remoteip_module "]
+  # composer.json's provide entry is set by hand (Renovate does not update it), so a Redis
+  # Object Cache update that bundles another Predis fails here until it is changed to match.
+  - name: composer.json provides predis/predis at the version Redis Object Cache bundles (Predis\Client::VERSION)
+    command: php
+    args:
+      - -r
+      - |-
+        $provided = (require "/opt/russetleaf/vendor/composer/installed.php")["versions"]["predis/predis"]["provided"] ?? array();
+        $client = @file_get_contents("/usr/src/wordpress/wp-content/mu-plugins/redis-cache/dependencies/predis/predis/src/Client.php");
+        $bundled = ($client !== false && preg_match("/const VERSION = [\x27\"]([^\x27\"]+)[\x27\"]/", $client, $match) === 1) ? $match[1] : "none";
+        echo ($provided === array($bundled) ? "in step" : "out of step") . ": provided " . (implode(", ", $provided) ?: "none") . "; bundled " . $bundled . "\n";
+    expectedOutput: ["^in step: provided [0-9]"]
   - name: WP-CLI runs
     command: wp
     args: ["--version"]
