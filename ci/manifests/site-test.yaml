@@ -1,0 +1,66 @@
+# The test pod site-test (Phase 1 step 5.4; naming standard: <purpose>-test, in the
+# namespace of the component it tests): runs ci/test_site.py inside the cluster, so the
+# site, Moto's bucket and the media URLs resolve by their in-cluster names. The script
+# uses only Python's standard library, so it runs in Moto's image, already pinned and
+# pulled for the run, rather than a second image; as UID 65532 with a read-only root
+# filesystem, under the namespace's restricted profile.
+# kind-test.sh creates the ConfigMap site-test (the script) and the Secret site-test (the
+# test administrator's application password) first.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: site-test
+  namespace: wordpress-test
+  labels:
+    app.kubernetes.io/name: site-test
+    app.kubernetes.io/part-of: wordpress
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 300
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: site-test
+      image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+      imagePullPolicy: IfNotPresent
+      command:
+        - python
+        - /opt/site-test/test_site.py
+        - --base-url=http://wordpress.wordpress-test.svc.cluster.local
+        - --s3-endpoint=http://moto.wordpress-deps-test.svc.cluster.local:5000
+        - --bucket=rl-ci-media-test
+        - --user=rl-ci-admin-test
+      env:
+        - name: PYTHONDONTWRITEBYTECODE
+          value: "1"
+        - name: SITE_TEST_APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: site-test
+              key: app-password
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        runAsNonRoot: true
+        capabilities:
+          drop:
+            - ALL
+      volumeMounts:
+        - name: script
+          mountPath: /opt/site-test
+          readOnly: true
+  volumes:
+    - name: script
+      configMap:
+        name: site-test

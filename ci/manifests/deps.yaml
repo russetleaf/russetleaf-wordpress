@@ -1,0 +1,231 @@
+# The stand-ins of the kind run (Phase 1 step 5.4; decision 1A), in wordpress-deps-test:
+#   moto     Moto in server mode for S3 (ADR 1053), path-style, at
+#            http://moto.wordpress-deps-test.svc.cluster.local:5000; it accepts unsigned
+#            requests, so the test lists the bucket and fetches media without a key;
+#   mariadb  the official MariaDB image with production's TLS settings (TLS 1.3 only,
+#            plain connections refused: tests/compose/mariadb-tls.cnf, the file Compose
+#            mounts, made into the ConfigMap mariadb-tls), and a server certificate from a
+#            CA made for the run, which WordPress checks through the ConfigMap
+#            internal-ca-bundle, as production's trust-manager bundle.
+# Both run as UID 65532 with a read-only root filesystem: the MariaDB image's entrypoint
+# skips its chown and user switch when started as a non-root user whose data directory is
+# writable (here an emptyDir owned by the pod's group), and Moto writes nothing outside
+# /tmp. The images are the ones compose.yaml pins; a new version changes both files.
+# kind-test.sh creates the Secrets and ConfigMaps named here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: moto
+  namespace: wordpress-deps-test
+  labels:
+    app.kubernetes.io/name: moto
+    app.kubernetes.io/part-of: wordpress
+spec:
+  selector:
+    app.kubernetes.io/name: moto
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: moto
+  namespace: wordpress-deps-test
+  labels:
+    app.kubernetes.io/name: moto
+    app.kubernetes.io/part-of: wordpress
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: moto
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: moto
+        app.kubernetes.io/part-of: wordpress
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: moto
+          image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: S3_IGNORE_SUBDOMAIN_BUCKETNAME
+              value: "true"
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 5000
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /moto-api/
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /moto-api/
+              port: http
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mariadb
+  namespace: wordpress-deps-test
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: wordpress
+spec:
+  selector:
+    app.kubernetes.io/name: mariadb
+  ports:
+    - name: mysql
+      port: 3306
+      targetPort: mysql
+      protocol: TCP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mariadb
+  namespace: wordpress-deps-test
+  labels:
+    app.kubernetes.io/name: mariadb
+    app.kubernetes.io/part-of: wordpress
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mariadb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mariadb
+        app.kubernetes.io/part-of: wordpress
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mariadb
+          image: mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: MARIADB_RANDOM_ROOT_PASSWORD
+              value: "1"
+            - name: MARIADB_DATABASE
+              value: wordpress
+            - name: MARIADB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: wordpress-db-active
+                  key: username
+            - name: MARIADB_PASSWORD_FILE
+              value: /run/secrets/wordpress-db/password
+          ports:
+            - name: mysql
+              containerPort: 3306
+              protocol: TCP
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: tls-config
+              mountPath: /etc/mysql/conf.d/russetleaf-tls.cnf
+              subPath: russetleaf-tls.cnf
+              readOnly: true
+            - name: certs
+              mountPath: /etc/mysql/certs
+              readOnly: true
+            - name: wordpress-db
+              mountPath: /run/secrets/wordpress-db
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: run
+              mountPath: /run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tls-config
+          configMap:
+            name: mariadb-tls
+        # The test CA, and the server certificate and key for
+        # mariadb.wordpress-deps-test.svc.cluster.local, made by kind-test.sh for the run
+        - name: certs
+          secret:
+            secretName: mariadb-certs
+            defaultMode: 0440
+        - name: wordpress-db
+          secret:
+            secretName: wordpress-db-active
+            defaultMode: 0440
+            items:
+              - key: password
+                path: password
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi

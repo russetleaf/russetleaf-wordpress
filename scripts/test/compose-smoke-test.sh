@@ -19,10 +19,11 @@ set -Eeuo pipefail
 #     gateway does), mod_status (local only) and the metrics listener;
 #   - Apache's workers run with PHP's memory_limit at 128M, which WordPress cannot raise
 #     (php_admin_value; step 5.2's memory budget relies on it);
-#   - OpenTelemetry is off by default and records spans once turned on.
+#   - OpenTelemetry is off by default and records spans once turned on;
+#   - the kind run's integration tests (ci/test_site.py, step 5.4) pass against Compose.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
-# Needs Docker with Compose, and curl, on the machine it runs on (a workstation or a CI
+# Needs Docker with Compose, curl and Python 3 on the machine it runs on (a workstation or a CI
 # runner); nothing else is installed or changed outside Docker.
 #
 # This program is licensed under the terms of the GNU General Public License v3.0.
@@ -320,6 +321,26 @@ function check_media() {
 }
 
 ########################################
+# Run the kind run's integration tests (ci/test_site.py, step 5.4) against Compose, with
+# an application password for the test administrator passed on standard input, so it
+# is never printed or written to a file
+# Globals:
+#   REPO_DIR (read)
+# Arguments:
+#   None
+########################################
+function check_site_test() {
+  local output
+
+  log_step "The site's integration tests (ci/test_site.py)"
+  output="$(in_wordpress wp user application-password create rl-ci-admin-test site-test --porcelain |
+    python3 "${REPO_DIR}/ci/test_site.py" --base-url http://localhost:8080 \
+      --s3-endpoint http://localhost:5000 --app-password-file - 2>&1 || true)"
+  printf '%s\n' "${output}"
+  check "$(contains "${output}" "All tests passed")" "ci/test_site.py passes against Compose"
+}
+
+########################################
 # Check the read-only code tree and the file manifest
 # Arguments:
 #   None
@@ -438,6 +459,7 @@ function main() {
   check_plugins
   check_editor_rest
   check_media
+  check_site_test
   check_files
   check_http
   check_local_endpoints

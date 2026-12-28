@@ -1,0 +1,72 @@
+# The chart's integration tests in kind (Phase 1 step 5.4; ADR 1030: GitHub-hosted
+# runners for pull requests). On every pull request, with no path filter, so the job can
+# be a required check: build the image, create the throwaway cluster rl-ci
+# (helm/kind-action, ci/kind.yaml), load the image, and run scripts/test/kind-test.sh,
+# which installs the stand-ins, Valkey from production's chart and values, and the
+# chart, then runs the site's tests as the pod site-test. A failed run uploads the pods'
+# logs, the events and the pods' descriptions as the artifact kind-logs, and prints the
+# events in the log.
+#
+# The run needs nothing secret: every credential is generated for the run inside the
+# cluster or is a fake test value, and the job holds only contents: read.
+
+name: ci-kind
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-kind-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ci-kind:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      # Valkey's chart version and production values (decision 1A), from the
+      # russetleaf-gitops main branch, which is what rl-onprem runs
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: russetleaf/russetleaf-gitops
+          ref: main
+          path: russetleaf-gitops-checkout
+          persist-credentials: false
+          sparse-checkout: |
+            bootstrap/onprem/valkey.yaml
+            platform/valkey/overlays/onprem/values.yaml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: helm kubectl
+      - name: Build the image
+        run: docker build --pull --build-arg IMAGE_VERSION=v0.0.0-kind -t ghcr.io/russetleaf/russetleaf-wordpress:ci .
+      - name: Create the kind cluster rl-ci
+        uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        with:
+          version: v0.33.0
+          config: ci/kind.yaml
+          # The action always passes --name, which overrides the name in ci/kind.yaml
+          cluster_name: rl-ci
+          # The version .mise.toml pins
+          kubectl_version: v1.37.4
+      - name: Load the image into the cluster
+        run: |
+          kind get clusters
+          kind load docker-image ghcr.io/russetleaf/russetleaf-wordpress:ci --name rl-ci
+      - name: Install and test
+        run: scripts/test/kind-test.sh --no-color --gitops-dir russetleaf-gitops-checkout --logs-dir kind-logs
+      - name: Upload the logs on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kind-logs
+          path: kind-logs/
+          if-no-files-found: ignore
+          retention-days: 14

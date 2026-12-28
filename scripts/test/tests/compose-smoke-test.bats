@@ -39,6 +39,7 @@ case "$*" in
     fi ;;
   *"post delete"*) : >"${DELETED_FLAG}" ;;
   *"run --rm install"*) : >"${INSTALLED_FLAG}" ;;
+  *"application-password create rl-ci-admin-test"*) echo "fake app password" ;;
   *"touch /usr/src/wordpress"*) exit 1 ;;
   *sha256sum*) echo manifest-ok ;;
   *server-status*) echo "BusyWorkers: 1" ;;
@@ -77,6 +78,17 @@ case "$*" in
     esac ;;
   *) echo "Contact: mailto:security@russetleaf.dev" ;;
 esac'
+  # ci/test_site.py, which reads the application password from standard input
+  # shellcheck disable=SC2016
+  stub_script python3 '
+read -r password
+echo "$*" >>"${DOCKER_LOG}"
+if [[ "${password}" == "fake app password" && -z "${SITE_TEST_FAILS:-}" ]]; then
+  echo "All tests passed"
+else
+  echo "FAIL: the upload is in the bucket rl-ci-media-test: no key found"
+  exit 1
+fi'
 }
 
 @test "--help shows the options and exit codes, and exits 0" {
@@ -100,6 +112,15 @@ esac'
   grep -q -- "up --wait --detach --build" "${DOCKER_LOG}"
   grep -q -- "run --rm install" "${DOCKER_LOG}"
   grep -q -- "--profile install down -v" "${DOCKER_LOG}"
+  grep -q -- "ci/test_site.py --base-url http://localhost:8080 .*--app-password-file -" "${DOCKER_LOG}"
+}
+
+@test "a failing ci/test_site.py fails with exit code 65" {
+  export SITE_TEST_FAILS="true"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: ci/test_site.py passes against Compose"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
 }
 
 @test "a TLS version other than TLSv1.3 fails with exit code 65" {

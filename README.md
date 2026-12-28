@@ -77,15 +77,45 @@ The site is then at `http://localhost:8080`. Stop it and delete its volumes with
 docker compose --profile install down -v
 ```
 
-The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics and tracing), and stops the setup:
+The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics and tracing), runs the kind tests' `ci/test_site.py` against the site, and stops the setup:
 
 ```bash
 scripts/test/compose-smoke-test.sh
 ```
 
+To run `ci/test_site.py` by hand against the running setup, create an application password for the test administrator and pass it on standard input, so it is never printed or written to a file:
+
+```bash
+docker compose exec -T wordpress wp user application-password create rl-ci-admin-test site-test --porcelain |
+  python3 ci/test_site.py --base-url http://localhost:8080 --app-password-file -
+```
+
+On a machine where Docker needs `sudo`, each `docker` command above starts with `sudo`.
+
+## Integration tests in kind
+
+`ci-kind.yml` installs the chart into a throwaway kind cluster, `rl-ci`, on every pull request (step 5.4), on GitHub's hosted runners. `scripts/test/kind-test.sh` does the work, and talks only to the context `kind-<cluster>` whose API server is on `127.0.0.1`:
+
+- the namespaces `wordpress-test` and `wordpress-deps-test`, both at the `restricted` Pod Security level;
+- the stand-ins in `wordpress-deps-test` (`ci/manifests/deps.yaml`): Moto for S3 with the bucket `rl-ci-media-test`, and a MariaDB with production's TLS settings and a server certificate from a CA made for the run;
+- Valkey from production's chart version and values, read from a checkout of `russetleaf-gitops`;
+- the chart with `chart/ci/kind-values.yaml`, whose Job installs WordPress with the throwaway administrator `rl-ci-admin-test`;
+- the checks: the object cache connected, then `ci/test_site.py` as the pod `site-test` (the home page, the REST API, an upload through the REST API that lands in Moto's bucket and whose media URL answers);
+- after a failure, every pod's logs, the events and the pods' descriptions in `kind-logs/`, which the workflow uploads as an artifact.
+
+Every credential is generated for the run, or is a fake test value. To run it locally, with a clone of `russetleaf-gitops` beside this one:
+
+```bash
+kind create cluster --config ci/kind.yaml
+docker build -t ghcr.io/russetleaf/russetleaf-wordpress:ci .
+kind load docker-image ghcr.io/russetleaf/russetleaf-wordpress:ci --name rl-ci
+scripts/test/kind-test.sh
+kind delete cluster --name rl-ci
+```
+
 ## The chart
 
-`chart/` deploys the image (step 5.2); `russetleaf-gitops` holds each site's values and Secrets, and Argo CD deploys the published chart by digest. Every value is in `chart/values.yaml`, with its meaning, and `chart/values.schema.json` refuses an unknown or wrongly typed key at every level. The chart refuses to render without an image digest (or, for kind only, a tag), so every check renders it with the values in `chart/ci/`: `production-values.yaml`, shaped like the on-premises overlay, and `kind-values.yaml`, for step 5.4's `ct install`.
+`chart/` deploys the image (step 5.2); `russetleaf-gitops` holds each site's values and Secrets, and Argo CD deploys the published chart by digest. Every value is in `chart/values.yaml`, with its meaning, and `chart/values.schema.json` refuses an unknown or wrongly typed key at every level. The chart refuses to render without an image digest (or, for kind only, a tag), so every check renders it with the values in `chart/ci/`: `production-values.yaml`, shaped like the on-premises overlay, and `kind-values.yaml`, for step 5.4's kind tests.
 
 | Object | What it does |
 |---|---|
@@ -122,6 +152,7 @@ container-structure-test test --image russetleaf-wordpress:local --config tests/
 python3 tools/merge_vex.py --out .vex/merged.openvex.json
 trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --vex .vex/merged.openvex.json russetleaf-wordpress:local
 python3 -m unittest discover -s tools/tests
+python3 -m unittest discover -s ci/tests
 bats -r scripts
 pre-commit run --all-files
 ```

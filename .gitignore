@@ -31,3 +31,7 @@ node_modules/
 
 # The chart rendered for Checkov (pull-request.yml, README)
 rendered/
+
+# The kind tests' logs after a failure, and ci-kind.yml's checkout of russetleaf-gitops
+kind-logs/
+russetleaf-gitops-checkout/
