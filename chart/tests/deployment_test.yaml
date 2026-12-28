@@ -76,8 +76,9 @@ tests:
       - equal:
           path: spec.template.spec.containers[1].securityContext.readOnlyRootFilesystem
           value: true
-      - exists:
+      - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
+          value: 1700Mi
       - exists:
           path: spec.template.spec.containers[1].resources.limits.memory
       - notExists:

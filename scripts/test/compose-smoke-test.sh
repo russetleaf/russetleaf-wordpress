@@ -15,8 +15,10 @@ set -Eeuo pipefail
 #   - the code cannot be written to, and the file manifest matches the plugins;
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
 #     installer, users and author endpoints, the health and readiness checks (503 before
-#     the install, 200 after), mod_status (local only)
-#     and the metrics listener;
+#     the install, 200 after, 403 through a proxy that sets X-Forwarded-For, as the
+#     gateway does), mod_status (local only) and the metrics listener;
+#   - Apache's workers run with PHP's memory_limit at 128M, which WordPress cannot raise
+#     (php_admin_value; step 5.2's memory budget relies on it);
 #   - OpenTelemetry is off by default and records spans once turned on.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
@@ -341,11 +343,14 @@ function check_files() {
 #   None
 ########################################
 function check_http() {
-  local headers body
+  local headers body status
 
   log_step "HTTP"
   check "$([[ "$(status_of /healthz)" == "200" ]] && echo true || echo false)" "/healthz answers 200"
   check "$([[ "$(status_of /readyz)" == "200" ]] && echo true || echo false)" "/readyz answers 200 once installed"
+  status="$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 203.0.113.10' "${SITE}/readyz" || true)"
+  check "$([[ "${status}" == "403" ]] && echo true || echo false)" \
+    "/readyz is refused through a proxy that sets X-Forwarded-For, as the gateway does (403)"
 
   headers="$(curl -s -D - -o /dev/null "${SITE}/.well-known/security.txt" || true)"
   body="$(curl -s "${SITE}/.well-known/security.txt" || true)"
@@ -384,6 +389,12 @@ function check_local_endpoints() {
   metrics="$(in_wordpress php -r 'echo @file_get_contents("http://127.0.0.1:9118/metrics");' 2>&1 || true)"
   check "$(contains "${metrics}" "wordpress_info{")" "the metrics listener serves wordpress_info"
   check "$(contains "${metrics}" "wordpress_cron_overdue_events ")" "the metrics listener serves wordpress_cron_overdue_events"
+  # Read from the Apache worker that answers, so php_admin_value applies, as it does for
+  # the site's requests (the command line's php does not read Apache's settings).
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_bytes 134217728")" \
+    "Apache's workers run with PHP's memory_limit at 128M"
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_changeable 0")" \
+    "WordPress cannot raise memory_limit in Apache's workers (php_admin_value)"
 }
 
 ########################################

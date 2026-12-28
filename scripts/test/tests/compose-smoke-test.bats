@@ -42,7 +42,7 @@ case "$*" in
   *"touch /usr/src/wordpress"*) exit 1 ;;
   *sha256sum*) echo manifest-ok ;;
   *server-status*) echo "BusyWorkers: 1" ;;
-  *9118/metrics*) printf "wordpress_info{version=\"7.2\"} 1\nwordpress_cron_overdue_events 0\n" ;;
+  *9118/metrics*) printf "wordpress_info{version=\"7.2\"} 1\nwordpress_cron_overdue_events 0\nwordpress_php_memory_limit_bytes 134217728\nwordpress_php_memory_limit_changeable %s\n" "${MEMORY_CHANGEABLE:-0}" ;;
   *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
   *wp_remote_get*) echo done ;;
   *) exit 0 ;;
@@ -54,7 +54,14 @@ case "$*" in
   *http_code*)
     case "${url}" in
       *healthz) echo 200 ;;
-      *readyz) if [[ -f "${INSTALLED_FLAG}" ]]; then echo "${READYZ_STATUS:-200}"; else echo 503; fi ;;
+      *readyz)
+        if [[ "$*" == *X-Forwarded-For* ]]; then
+          echo "${FORWARDED_READYZ_STATUS:-403}"
+        elif [[ -f "${INSTALLED_FLAG}" ]]; then
+          echo "${READYZ_STATUS:-200}"
+        else
+          echo 503
+        fi ;;
       *xmlrpc.php) echo 403 ;;
       *version.php) echo 403 ;;
       *install.php) echo "${INSTALLER_STATUS:-403}" ;;
@@ -125,6 +132,22 @@ esac'
   [ "${status}" -eq 65 ]
   [[ "${output}" != *"FAIL: /readyz answers 503 before WordPress is installed"* ]]
   [[ "${output}" == *"FAIL: /readyz answers 200 once installed"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "a readiness check that answers through a proxy fails with exit code 65" {
+  export FORWARDED_READYZ_STATUS="200"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: /readyz is refused through a proxy that sets X-Forwarded-For, as the gateway does (403)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "a memory_limit WordPress can raise in Apache's workers fails with exit code 65" {
+  export MEMORY_CHANGEABLE="1"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: WordPress cannot raise memory_limit in Apache's workers (php_admin_value)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

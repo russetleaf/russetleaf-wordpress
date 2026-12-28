@@ -22,14 +22,14 @@ What is in it:
 | `wp-content/object-cache.php` | Redis Object Cache's drop-in, placed at build time, using Valkey's `wordpress` ACL user through the bundled `Predis` client |
 | `wp-content/mu-plugins/russetleaf-loader.php` | Loads the must-use plugins below, and the two third-party ones (S3-Uploads, Redis Object Cache), so none can be turned off from the admin screens |
 | `mu-plugins/harden-users/` | Blocks anonymous user enumeration: author archives and `?author=` answer 404, the REST users routes 401, no users sitemap, no author in `oEmbed` responses, one sign-in error message |
-| `mu-plugins/metrics/` | `wordpress_cron_overdue_events`, `wordpress_object_cache_hit_ratio`, `wordpress_info` and three counts, on port 9118 only, cached for a minute |
+| `mu-plugins/metrics/` | `wordpress_cron_overdue_events`, `wordpress_object_cache_hit_ratio`, `wordpress_info` and three counts, on port 9118 only, cached for a minute; and, from the worker that answers, `wordpress_php_memory_limit_bytes` and `wordpress_php_memory_limit_changeable` (0 while Apache fixes `memory_limit` with `php_admin_value`) |
 | `mu-plugins/s3-endpoint/` | Points S3-Uploads at a test endpoint (Moto) when `S3_UPLOADS_ENDPOINT` is set |
 | `mu-plugins/security-headers/` | The Content-Security-Policy in report-only mode, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy (HSTS is set at the edge) |
 | `mu-plugins/privacy-exports/` | Where personal-data exports are written, for [step 5.2](https://docs.russetleaf.dev/specs/phase-1/5.2-wordpress-deployment/)'s decision 8, which is still pending, so there is no default: `RUSSETLEAF_PRIVACY_EXPORTS=bucket-root` (option A) writes them to the media bucket's root, `wp-personal-data-exports/`, outside the `uploads/` prefix the media distribution reads; `uploads` (option B) keeps WordPress's folder; unset or any other value, while S3-Uploads is on, refuses every export with an error before WordPress writes the file |
 | `mu-plugins/smtp-ses/` | WordPress's mail through the SES SMTP endpoint with STARTTLS, the credentials from files |
 | `mu-plugins/trace-ids/` | Adds the active span's trace and span IDs to PHP's log lines, when tracing is on |
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
-| `www/` | Served by Apache outside WordPress: `/healthz` (liveness), `/readyz` (readiness: WordPress installed and its database answering), `/.well-known/security.txt`, and the metrics endpoint |
+| `www/` | Served by Apache outside WordPress: `/healthz` (liveness), `/readyz` (readiness: WordPress installed and its database answering; refused, `403`, to any request that came through a proxy, so not public), `/.well-known/security.txt`, and the metrics endpoint |
 | `config/` | `wp-config.php`, PHP's settings, Apache's listeners and sites, and WP-CLI's configuration |
 | OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress and `curl` instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 | `wp` | WP-CLI, for the chart's CronJob and Jobs |
@@ -92,7 +92,7 @@ scripts/test/compose-smoke-test.sh
 | Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: `wp core install --quiet --skip-email` on an empty database, nothing once installed |
 | CronJob `<fullname>-cron` | `wp cron event run --due-now` every 5 minutes |
 | HTTPRoute `<fullname>` | The site's hostnames on the public Gateway, in sync wave 1, after the Job |
-| CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway, the node and Prometheus only; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |
+| CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway (8080) and Prometheus (9117, 9118) only, the kubelet's probes being allowed by Cilium itself; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |
 | Service, ServiceAccount, PodDisruptionBudget, ServiceMonitor | The site on port 80 and the two metrics ports; no token; one replica kept through a drain; Prometheus's scrape of 9117 and 9118 |
 
 The `helm-unittest` suites in `chart/tests/` check these objects.

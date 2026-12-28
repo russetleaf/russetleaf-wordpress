@@ -110,6 +110,18 @@ fileContentTests:
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
+  # PHP's memory_limit, in the two image files that change together with the chart's
+  # memory limit (step 5.2); the Compose smoke test checks what Apache's workers run with.
+  - name: Apache fixes PHP's memory_limit at 128M for its workers (php_admin_value)
+    path: /etc/apache2/conf-available/russetleaf.conf
+    expectedContents: ["(?m)^\\s*php_admin_value memory_limit 128M$"]
+    excludedContents: ["(?m)^\\s*php_value memory_limit"]
+  - name: PHP's settings give the same memory_limit, 128M
+    path: /usr/local/etc/php/conf.d/russetleaf.ini
+    expectedContents: ["(?m)^memory_limit = 128M$"]
+  - name: /readyz answers only requests that came through no proxy (step 5.2)
+    path: /etc/apache2/sites-available/000-default.conf
+    expectedContents: ["(?m)^\\s*Require expr \"-z req\\('X-Forwarded-For'\\) && %\\{REMOTE_ADDR\\} == %\\{CONN_REMOTE_ADDR\\}\"$"]
 
 commandTests:
   - name: runs as UID 10033

@@ -91,6 +91,15 @@ final class MetricsTest extends TestCase {
 		$this->assertSame( 3, Metrics\count_overdue( $cron, $now ) );
 	}
 
+	public function test_render_php_memory_writes_the_limit_and_whether_it_can_change(): void {
+		$output = Metrics\render_php_memory( 134217728, false );
+
+		$this->assertStringContainsString( "# TYPE wordpress_php_memory_limit_bytes gauge\n", $output );
+		$this->assertStringContainsString( "\nwordpress_php_memory_limit_bytes 134217728\n", $output );
+		$this->assertStringContainsString( "\nwordpress_php_memory_limit_changeable 0\n", $output );
+		$this->assertStringContainsString( "\nwordpress_php_memory_limit_changeable 1\n", Metrics\render_php_memory( -1, true ) );
+	}
+
 	public function test_hit_ratio_from_valkey_stats(): void {
 		$this->assertSame(
 			0.75,
