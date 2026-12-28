@@ -43,8 +43,9 @@ install:
   # The administrator's address: a Google group (spec 5.2), so WordPress's notices reach
   # the operator through SES.
   adminEmail: ""
-  # The permalink structure, set by the Job on every sync when it differs (spec 8.9), so
-  # posts are at https://<site>/<slug>/ rather than WordPress's default ?p=<id>.
+  # The permalink structure, set by the Job on every sync when it differs, while enabled
+  # is true (spec 8.9), so posts are at https://<site>/<slug>/ rather than WordPress's
+  # default ?p=<id>.
   permalinkStructure: /%postname%/
   backoffLimit: 3
   activeDeadlineSeconds: 600

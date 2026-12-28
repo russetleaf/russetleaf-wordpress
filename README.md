@@ -82,7 +82,7 @@ docker compose --profile install down -v
 
 The theme is designed in a separate setup layered on this one, `compose.design.yaml`, with the theme folder writable and the Site Editor unlocked: see [theme design](docs/theme-design.md).
 
-The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics and tracing), and stops the setup:
+The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics and tracing, and the Site Editor lock: an administrator's REST writes to templates, template parts, navigation, font families and global styles refused with `403` when run with `WP_ENVIRONMENT_TYPE=production`, a read of global styles answering `200`, and the same writes allowed in `compose.yaml`'s `local`), and stops the setup:
 
 ```bash
 scripts/test/compose-smoke-test.sh
@@ -95,7 +95,7 @@ scripts/test/compose-smoke-test.sh
 | Object | What it does |
 |---|---|
 | Deployment `<fullname>` | Two replicas spread over the nodes labeled `role=main` and `role=secondary`, rolled with a surge of one; the `apache_exporter` sidecar on 9117; readiness on `/readyz`, liveness on `/healthz`; the Secrets as files, no service account token |
-| Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: `wp core install --quiet --skip-email` on an empty database, nothing once installed; on every sync, the permalink structure and the active theme (`theme.active`, when `theme.activateOnSync`), each written only when it differs |
+| Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: when `install.enabled`, `wp core install --quiet --skip-email` on an empty database (nothing once installed) and, on every sync, the permalink structure; when `theme.activateOnSync`, on every sync, the active theme (`theme.active`), even with `install.enabled` false (staging); each setting written only when it differs |
 | CronJob `<fullname>-cron` | `wp cron event run --due-now` every 5 minutes |
 | HTTPRoute `<fullname>` | The site's hostnames on the public Gateway, in sync wave 1, after the Job |
 | CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway (8080) and Prometheus (9117, 9118) only, the kubelet's probes being allowed by Cilium itself; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |
@@ -130,6 +130,8 @@ python3 -m unittest discover -s tools/tests
 bats -r scripts
 pre-commit run --all-files
 ```
+
+Until the logo is approved and `scripts/brand/generate-icons.sh` has generated `brand/web/`'s PNG icons, `favicon.ico` and the share image, the structure test's checks for those five files fail (step 5.10), and the smoke test's check for the share image's tag passes while the file it names is missing; step 5.10's pull request stays a draft until then.
 
 `composer install` puts S3-Uploads and Redis Object Cache in `wp-content/mu-plugins/` in the checkout, where Git ignores them; the image installs them from `composer.lock` itself.
 

@@ -1,15 +1,20 @@
 # The local design setup for the russetleaf theme (Phase 1 step 5.10), layered on
 # compose.yaml, apart from step 5.1's read-only smoke test: the theme folder mounted
-# writable, the brand files mounted read-only where the image build copies them, Create
-# Block Theme in the plugins folder, and WP_ENVIRONMENT_TYPE=local, the one environment
-# the lock-site-editor plugin leaves unlocked. Only for a workstation: nothing here is
-# built into the image or deployed. docs/theme-design.md gives the whole procedure.
+# writable, the brand files mounted read-only where the image build copies them, and
+# Create Block Theme in the plugins folder. WP_ENVIRONMENT_TYPE is local here, the one
+# environment the lock-site-editor plugin leaves unlocked; compose.yaml sets local too
+# (mod_status answers only there), so the smoke test checks the lock by making its REST
+# writes with WP_ENVIRONMENT_TYPE=production, and this file repeats the value so the
+# design setup stays unlocked whatever compose.yaml sets. Only for a workstation: nothing
+# here is built into the image or deployed. docs/theme-design.md gives the whole
+# procedure.
 #
 #   export RUSSETLEAF_UID="$(id -u)" RUSSETLEAF_GID="$(id -g)"
 #   docker compose -f compose.yaml -f compose.design.yaml up --wait --detach --build
 #   docker compose -f compose.yaml -f compose.design.yaml run --rm install
 #   docker compose -f compose.yaml -f compose.design.yaml exec wordpress wp plugin activate create-block-theme
 #   docker compose -f compose.yaml -f compose.design.yaml --profile install down -v
+#   docker compose -f compose.yaml -f compose.design.yaml run --rm design-cleanup
 #
 # Every credential is compose.yaml's fake, test-only values.
 #
@@ -62,6 +67,21 @@ services:
       - ./wp-content/themes/russetleaf:/usr/src/wordpress/wp-content/themes/russetleaf
       - ./brand/web:/usr/src/wordpress/wp-content/themes/russetleaf/assets/brand:ro
       - design-plugins:/usr/src/wordpress/wp-content/plugins
+
+  # Run with "docker compose ... run --rm design-cleanup" after "down -v": removes the
+  # empty mount point assets/brand/ (and assets/) that Docker creates, owned by root, in
+  # the checkout's theme folder, so no sudo is needed. The same pinned image as
+  # design-plugins, already pulled, which Renovate keeps current; rmdir removes only empty
+  # folders, so it fails rather than delete anything else. No network.
+  design-cleanup:
+    image: wordpress:7.2.0-php8.5-apache@sha256:3c32072a5633d6bb7ecaa3ed81f55c340c591523ea72622e53a1c8ab9b4f0f07
+    profiles: ["cleanup"]
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["rmdir"]
+    command: ["/theme/assets/brand", "/theme/assets"]
+    volumes:
+      - ./wp-content/themes/russetleaf:/theme
 
 volumes:
   design-plugins:

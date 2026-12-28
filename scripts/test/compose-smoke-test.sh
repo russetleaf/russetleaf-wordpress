@@ -11,6 +11,10 @@ set -Eeuo pipefail
 #     another CA signed;
 #   - the object cache is connected, and S3-Uploads and the project's plugins are loaded;
 #   - a signed-in editor reaches the users routes the block editor reads;
+#   - the Site Editor lock (step 5.10): with WP_ENVIRONMENT_TYPE=production, an
+#     administrator's REST writes to templates, template parts, navigation, font families
+#     and global styles answer 403 and a read of global styles 200; in compose.yaml's
+#     local, the same writes succeed, so the 403s come from the lock;
 #   - an upload lands in Moto's bucket with its thumbnails, and deleting it removes them;
 #   - the code cannot be written to, and the file manifest matches the plugins;
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
@@ -293,6 +297,44 @@ function check_editor_rest() {
 }
 
 ########################################
+# Check the Site Editor lock (lock-site-editor, step 5.10) end to end, through the REST
+# server's dispatch as the administrator rl-ci-admin-test: with
+# WP_ENVIRONMENT_TYPE=production, the writes to templates, template parts, navigation,
+# font families and global styles answer 403 and the read of global styles 200; then, in
+# compose.yaml's local, the same writes answer 201 (200 for the global styles update), so
+# the 403s come from the lock and not from a malformed request. Production runs first,
+# so it finds nothing the local writes created.
+# Arguments:
+#   None
+########################################
+function check_site_editor_lock() {
+  local code statuses
+
+  log_step "The Site Editor lock, for an administrator"
+  # PHP code, expanded by PHP inside the container, not by bash
+  # shellcheck disable=SC2016
+  code='$id = WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
+$requests = array(
+  array("POST", "/wp/v2/templates", array("slug" => "rl-lock-test", "title" => "rl-lock-test", "content" => "")),
+  array("POST", "/wp/v2/template-parts", array("slug" => "rl-lock-test", "title" => "rl-lock-test", "content" => "", "area" => "uncategorized")),
+  array("POST", "/wp/v2/navigation", array("title" => "rl-lock-test", "status" => "publish", "content" => "")),
+  array("POST", "/wp/v2/font-families", array("font_family_settings" => wp_json_encode(array("name" => "RL Lock Test", "slug" => "rl-lock-test", "fontFamily" => "RL Lock Test")))),
+  array("POST", "/wp/v2/global-styles/" . $id, array("styles" => array())),
+  array("GET", "/wp/v2/global-styles/" . $id, array()),
+);
+foreach ($requests as $r) { $request = new WP_REST_Request($r[0], $r[1]); foreach ($r[2] as $key => $value) { $request->set_param($key, $value); } echo rest_do_request($request)->get_status(), " "; }'
+
+  statuses="$(compose exec -T -e WP_ENVIRONMENT_TYPE=production \
+    wordpress wp eval --user=rl-ci-admin-test "${code}" 2>&1 || true)"
+  check "$([[ "${statuses}" == "403 403 403 403 403 200 " ]] && echo true || echo false)" \
+    "in production, the writes to templates, template parts, navigation, font families and global styles answer 403, the read 200 (got: ${statuses})"
+
+  statuses="$(in_wordpress wp eval --user=rl-ci-admin-test "${code}" 2>&1 || true)"
+  check "$([[ "${statuses}" == "201 201 201 201 200 200 " ]] && echo true || echo false)" \
+    "in local, the same writes succeed (got: ${statuses})"
+}
+
+########################################
 # Check an upload: the file and its thumbnails in Moto's bucket, all removed on delete
 # Globals:
 #   BUCKET (read)
@@ -447,6 +489,7 @@ function main() {
   check_database
   check_plugins
   check_editor_rest
+  check_site_editor_lock
   check_media
   check_files
   check_http

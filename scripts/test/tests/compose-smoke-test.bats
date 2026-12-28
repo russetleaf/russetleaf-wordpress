@@ -32,6 +32,8 @@ case "$*" in
   *"redis status"*) echo "Status: Connected" ;;
   *"user get rl-smoke-editor"*) exit 1 ;;
   *"user create rl-smoke-editor"*) echo 2 ;;
+  *WP_ENVIRONMENT_TYPE=production*get_user_global_styles_post_id*) echo -n "${LOCKED_STATUSES:-403 403 403 403 403 200 }" ;;
+  *get_user_global_styles_post_id*) echo -n "${UNLOCKED_STATUSES:-201 201 201 201 200 200 }" ;;
   *rest_do_request*) echo -n "${EDITOR_STATUSES:-200 200 }" ;;
   *"media import"*) echo 7 ;;
   *listObjectsV2*)
@@ -120,6 +122,29 @@ esac'
   run_isolated "${SCRIPT}" --no-color
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: an editor reads /wp/v2/users/me and the author list (got: 401 401 )"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "the lock's writes run twice as the administrator, once with WP_ENVIRONMENT_TYPE=production" {
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 0 ]
+  [ "$(grep -c -- "--user=rl-ci-admin-test" "${DOCKER_LOG}")" -eq 2 ]
+  grep -q -- "exec -T -e WP_ENVIRONMENT_TYPE=production wordpress wp eval --user=rl-ci-admin-test" "${DOCKER_LOG}"
+}
+
+@test "a Site Editor write allowed in production fails with exit code 65" {
+  export LOCKED_STATUSES="403 403 201 403 403 200 "
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: in production, the writes to templates, template parts, navigation, font families and global styles answer 403, the read 200 (got: 403 403 201 403 403 200 )"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "writes refused in local too (a request the lock did not refuse) fail with exit code 65" {
+  export UNLOCKED_STATUSES="400 400 201 201 200 200 "
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: in local, the same writes succeed (got: 400 400 201 201 200 200 )"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

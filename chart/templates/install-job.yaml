@@ -7,12 +7,12 @@ the HTTPRoute, only once the Job has completed and wave 0 is healthy, so the rou
 exists before WordPress is installed; a failed install stops the sync before it.
 - Idempotent: `wp core is-installed` first, so every later sync skips the install. On an
   installed site `wp core install` also changes nothing.
-- On every sync, installed or not: the permalink structure (install.permalinkStructure,
-  /%postname%/, spec 8.9), set with `wp rewrite structure` only when it differs. WP-CLI's
-  rewrite structure "Updates the permalink structure." and flushes the rewrite rules kept
-  in the database; never `--hard`, which would "update `.htaccess` rules as well", since
-  the image's Apache site holds WordPress's rules itself (AllowOverride None) on a
-  read-only root filesystem.
+- On every sync, installed or not, but only when install.enabled is true: the permalink
+  structure (install.permalinkStructure, /%postname%/, spec 8.9), set with
+  `wp rewrite structure` only when it differs. WP-CLI's rewrite structure "Updates the
+  permalink structure." and flushes the rewrite rules kept in the database; never
+  `--hard`, which would "update `.htaccess` rules as well", since the image's Apache site
+  holds WordPress's rules itself (AllowOverride None) on a read-only root filesystem.
 - `--quiet` keeps WP-CLI from printing the generated administrator password, and
   `--skip-email` from mailing it, so it is in no log and no mailbox: nobody knows it, and
   the operator sets a temporary one by hand until Google sign-in (step 5.8).
