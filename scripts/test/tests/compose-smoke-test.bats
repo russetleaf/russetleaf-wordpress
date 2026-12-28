@@ -51,7 +51,7 @@ case "$*" in
     printf "%s - - [28/Dec/2026:12:00:01 +0000] \"GET /healthz?rl-remoteip=trusted HTTP/1.1\" 200 3 \"-\" \"-\"\n" "${TRUSTED_LOGGED:-198.51.100.7}"
     printf "%s - - [28/Dec/2026:12:00:02 +0000] \"GET /healthz?rl-remoteip=private HTTP/1.1\" 200 3 \"-\" \"-\"\n" "${PRIVATE_LOGGED:-127.0.0.1}" ;;
   *wp_cache_set*) printf "1{\n    \"name\": \"GET\",\n    \"attributes\": {\n        \"db.system.name\": \"%s\"\n    }\n}\n" "${CACHE_SYSTEM:-redis}" ;;
-  *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
+  *OTEL_PHP_AUTOLOAD_ENABLED=true*) printf "done[{\n    \"name\": \"%s\",\n    \"context\": {\n        \"trace_id\": \"abc\"\n    }\n}]\n" "${DB_SPAN:-wpdb.query}" ;;
   *wp_remote_get*) echo done ;;
   *) exit 0 ;;
 esac'
@@ -166,6 +166,14 @@ esac'
   run_isolated "${SCRIPT}" --no-color
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: the object cache's Redis commands are traced through Predis"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "no database span with tracing on fails with exit code 65" {
+  export DB_SPAN="WP.main"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: WordPress's database queries are traced (wpdb.query spans, through the prepended autoloader)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

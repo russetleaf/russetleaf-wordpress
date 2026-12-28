@@ -436,9 +436,10 @@ function check_client_address() {
 }
 
 ########################################
-# Check OpenTelemetry: off by default, and spans recorded once turned on, a Redis
-# command's among them (written to standard output by the SDK's console exporter, so no
-# collector is needed)
+# Check OpenTelemetry: off by default, and spans recorded once turned on, a database
+# query's (the WordPress instrumentation, registered by the autoloader that
+# auto_prepend_file runs) and a Redis command's among them (written to standard output by
+# the SDK's console exporter, so no collector is needed)
 # Arguments:
 #   None
 ########################################
@@ -454,6 +455,8 @@ function check_tracing() {
 
   output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${code}" 2>&1 || true)"
   check "$(contains "${output}" '"trace_id"')" "with OTEL_PHP_AUTOLOAD_ENABLED=true, spans are recorded"
+  check "$(contains "${output}" '"name": "wpdb.query"')" \
+    "WordPress's database queries are traced (wpdb.query spans, through the prepended autoloader)"
 
   output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${cache_code}" 2>&1 || true)"
   check "$(contains "${output}" '"db.system.name": "redis"')" \

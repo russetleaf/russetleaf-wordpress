@@ -30,7 +30,7 @@ What is in it:
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
 | `www/` | Served by Apache outside WordPress: `/healthz`, `/.well-known/security.txt`, and the metrics endpoint |
 | `config/` | `wp-config.php`, PHP's settings, Apache's listeners and sites, and WP-CLI's configuration |
-| OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress, `curl` and Redis instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` (see [Redis tracing](#redis-tracing)) |
+| OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress, `curl` and Redis instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` (see [Tracing](#tracing) and [Redis tracing](#redis-tracing)) |
 | `wp` | WP-CLI, for the chart's CronJob and Jobs |
 
 ## Settings
@@ -69,6 +69,13 @@ Apache logs every request on the site's port to standard output in the `combined
 - **No private address from the header:** with `RemoteIPTrustedProxy`, "any intranet or private IP address reported by such proxies, including the 10/8, 172.16/12, 192.168/16, 169.254/16 and 127/8 blocks (or outside of the IPv6 public 2000::/3 block) are not trusted as the useragent IP" (the same page), so a forged header cannot claim an internal client. `mod_status` checks the connection's own address, `CONN_REMOTE_ADDR`, which this does not change.
 - **The trusted range:** `10.244.0.0/16`, the on-premises cluster's pod subnet (`pod_subnet` in `russetleaf-infra`'s `envs/onprem`), on the reading that Cilium's Envoy sends its requests to WordPress from an address in the node's pod range. Cilium's documentation does not state that address for HTTP routes; for passthrough it says "the source IP is Envoy (which is often the Node IP, depending on your Cilium config)" ([Cilium, Ingress](https://docs.cilium.io/en/stable/network/servicemesh/ingress/)). The range is to be confirmed on the cluster (the first field of the access log for a request through the gateway, with Hubble's view of the same flow) before step 5.2's values rely on it; if the gateway's requests come from the nodes' own addresses, the chart sets `APACHE_REMOTEIP_TRUSTED_PROXIES` to them. An address that is not trusted only loses the visitor's address in the log; it never lets a header through.
 
+### Tracing
+
+PHP runs Composer's autoloader before every script, Apache's requests and WP-CLI's commands alike, through `auto_prepend_file = /opt/russetleaf/vendor/autoload.php` in `config/php/russetleaf.ini`. The WordPress instrumentation's README ([`open-telemetry/opentelemetry-auto-wordpress`](https://github.com/open-telemetry/opentelemetry-php-contrib/tree/main/src/Instrumentation/Wordpress)) asks for "a PHP prepend file to initialize composer" and explains: "As part of composer autoloading, the OpenTelemetry SDK autoloader runs, and registers this instrumentation. That needs `OTEL_PHP_AUTOLOAD_ENABLED=true`." Its example sets the prepend file in `.htaccess`; the image sets it in PHP's own settings instead, since the site allows no `.htaccess` (`AllowOverride None`). A container-structure-test check runs a script and confirms the autoloader ran first, and the smoke test turns tracing on and expects `wpdb.query` spans, which only the registered instrumentation writes.
+
+- **Database spans:** the WordPress instrumentation writes a `wpdb.query` span for each query, and `wpdb.db_connect` for the connection. At the pinned 0.3.1 it records each query's full text in `db.query.text` (its source sets `DbAttributes::DB_QUERY_TEXT` to the query unconditionally), values included; the README's "`wpdb.query` spans leave out `db.query.text` by default" describes `main`, changed after 0.3.1 and not yet released. [ADR 1006](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1006-tempo-tracing/) allows metadata only, so until a release carries that change, step 7.4's deletion of `db.query.text` in Alloy is the only thing that keeps query text out of Tempo.
+- **No `mysqli` instrumentation:** `open-telemetry/opentelemetry-auto-mysqli` is left out. WordPress runs every query through `mysqli_query()` inside `wpdb::query()`, so it would add a second client span under each `wpdb.query` span, and at 0.5.0 it records every query's text without an option to leave it out.
+
 ### Redis tracing
 
 With tracing on, each command the object cache sends to Valkey is a span, from `open-telemetry/opentelemetry-auto-redis` ([README](https://github.com/open-telemetry/opentelemetry-php-contrib/tree/main/src/Instrumentation/Redis)), which "Creates a span for each command an application sends to Redis" and hooks the `Predis` client's "`Client::executeCommand()`, pipelines and transactions". Redis Object Cache uses `Predis` here (`WP_REDIS_CLIENT` is `predis` in `wp-config.php`), so the image needs no `redis` extension.
@@ -92,7 +99,7 @@ The site is then at `http://localhost:8080`. Stop it and delete its volumes with
 docker compose --profile install down -v
 ```
 
-The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics, the visitor's address in the access log, and tracing with the object cache's Redis spans), and stops the setup. In `compose.yaml` the container's own `127.0.0.1` stands in for the gateway as a trusted proxy, so the test sends `CF-Connecting-IP` both from a trusted and from an untrusted address:
+The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics, the visitor's address in the access log, and tracing with WordPress's database spans and the object cache's Redis spans), and stops the setup. In `compose.yaml` the container's own `127.0.0.1` stands in for the gateway as a trusted proxy, so the test sends `CF-Connecting-IP` both from a trusted and from an untrusted address:
 
 ```bash
 scripts/test/compose-smoke-test.sh

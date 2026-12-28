@@ -133,6 +133,20 @@ commandTests:
     command: php
     args: ["-r", "echo PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;"]
     expectedOutput: ["^8\\.5$"]
+  # A script read from standard input runs as a script file does, after the prepend file
+  # (php -r skips it); the autoloader is in get_included_files() only if PHP ran it.
+  - name: PHP runs the Composer autoloader before every script (auto_prepend_file), as the WordPress instrumentation's README asks
+    command: sh
+    args:
+      - -c
+      - |-
+        php <<'PHP'
+        <?php
+        $autoloader = "/opt/russetleaf/vendor/autoload.php";
+        $loaded = ini_get("auto_prepend_file") === $autoloader && in_array($autoloader, get_included_files(), true);
+        echo ($loaded ? "prepended" : "not prepended") . ": auto_prepend_file " . (ini_get("auto_prepend_file") ?: "unset") . "\n";
+        PHP
+    expectedOutput: ["^prepended: auto_prepend_file /opt/russetleaf/vendor/autoload\\.php"]
   - name: Apache's configuration is valid
     command: apache2ctl
     args: ["-t"]
