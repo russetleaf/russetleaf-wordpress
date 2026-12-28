@@ -127,6 +127,24 @@ tests:
             name: DISABLE_WP_CRON
             value: "true"
 
+  - it: always counts the site as HTTPS by default (decision 9B)
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_FORCE_HTTPS
+            value: "true"
+
+  - it: turns HTTPS off for a plain-HTTP test site
+    set:
+      site.forceHttps: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_FORCE_HTTPS
+            value: "false"
+
   - it: passes the site's personal-data exports location to the image (decision 8)
     asserts:
       - contains:

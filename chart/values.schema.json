@@ -85,6 +85,10 @@
           "pattern": "^(https?://[a-z0-9.-]+(:[0-9]+)?)?$"
         },
         "environmentType": { "type": "string", "enum": ["local", "development", "staging", "production"] },
+        "forceHttps": {
+          "description": "Rendered as RUSSETLEAF_FORCE_HTTPS: true sets HTTPS on and FORCE_SSL_ADMIN (step 5.2 decision 9B); false only for plain-HTTP test sites.",
+          "type": "boolean"
+        },
         "title": { "type": "string", "minLength": 1 }
       }
     },
