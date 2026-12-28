@@ -258,8 +258,8 @@ function check_plugins() {
   local loaded status
 
   log_step "Plugins and object cache"
-  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : ""));' 2>&1 || true)"
-  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses")" \
+  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : "", function_exists("RussetLeaf\\PrivacyExports\\register") ? "privacy-exports" : ""));' 2>&1 || true)"
+  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports")" \
     "S3-Uploads and the project's must-use plugins are loaded (got: ${loaded})"
 
   status="$(in_wordpress wp redis status 2>&1 || true)"

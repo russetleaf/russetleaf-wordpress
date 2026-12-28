@@ -25,6 +25,7 @@ What is in it:
 | `mu-plugins/metrics/` | `wordpress_cron_overdue_events`, `wordpress_object_cache_hit_ratio`, `wordpress_info` and three counts, on port 9118 only, cached for a minute |
 | `mu-plugins/s3-endpoint/` | Points S3-Uploads at a test endpoint (Moto) when `S3_UPLOADS_ENDPOINT` is set |
 | `mu-plugins/security-headers/` | The Content-Security-Policy in report-only mode, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy (HSTS is set at the edge) |
+| `mu-plugins/privacy-exports/` | Personal-data exports written to the media bucket's root, `wp-personal-data-exports/`, outside the `uploads/` prefix the media distribution reads (`RUSSETLEAF_PRIVACY_EXPORTS=bucket-root`, the default; `uploads` keeps WordPress's folder). Built for option A of [step 5.2](https://docs.russetleaf.dev/specs/phase-1/5.2-wordpress-deployment/)'s decision 8, which is still pending |
 | `mu-plugins/smtp-ses/` | WordPress's mail through the SES SMTP endpoint with STARTTLS, the credentials from files |
 | `mu-plugins/trace-ids/` | Adds the active span's trace and span IDs to PHP's log lines, when tracing is on |
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |

@@ -27,7 +27,7 @@ echo "$*" >>"${DOCKER_LOG}"
 case "$*" in
   *wrong-ca*) echo "Error: Error establishing a database connection."; exit 1 ;;
   *"SHOW SESSION STATUS"*) echo "${TLS_VERSION:-TLSv1.3}" ;;
-  *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses" ;;
+  *S3_Uploads\\\\Plugin*) echo "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports" ;;
   *"redis status"*) echo "Status: Connected" ;;
   *"user get rl-smoke-editor"*) exit 1 ;;
   *"user create rl-smoke-editor"*) echo 2 ;;

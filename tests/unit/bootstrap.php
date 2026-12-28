@@ -148,6 +148,7 @@ class WP_REST_Request {
 
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/harden-users/harden-users.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/privacy-exports/privacy-exports.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/security-headers/security-headers.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/smtp-ses/smtp-ses.php';
