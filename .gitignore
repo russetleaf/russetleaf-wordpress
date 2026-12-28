@@ -28,3 +28,6 @@ node_modules/
 # The release workflow's merged VEX document and the build's outputs
 /.vex/merged.openvex.json
 /dist/
+
+# The chart rendered for Checkov (pull-request.yml, README)
+rendered/

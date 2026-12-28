@@ -57,6 +57,7 @@ Secrets are read from files, everything else from environment variables. Each `*
 | File changes and WP-Cron on page views | `DISALLOW_FILE_MODS`, `DISABLE_WP_CRON` | `true`, `false` |
 | Apache workers (each holds one database connection) | `APACHE_MAX_REQUEST_WORKERS` | `10` |
 | Tracing | `OTEL_PHP_AUTOLOAD_ENABLED` and the other `OTEL_*` variables | `false` |
+| Where personal-data exports are written (step 5.2's decision 8, pending) | `RUSSETLEAF_PRIVACY_EXPORTS` | `bucket-root` (option A); `uploads` keeps WordPress's folder |
 
 The object cache uses `INFO`, which the Valkey `wordpress` user needs allowed (`+info`, step 5.1's decision 6, a change to step 4.5's values in `russetleaf-gitops`). Behind the gateway, WordPress builds HTTPS links when `X-Forwarded-Proto` is `https`.
 
@@ -81,6 +82,21 @@ The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong C
 scripts/test/compose-smoke-test.sh
 ```
 
+## The chart
+
+`chart/` deploys the image (step 5.2); `russetleaf-gitops` holds each site's values and Secrets, and Argo CD deploys the published chart by digest. Every value is in `chart/values.yaml`, with its meaning, and `chart/values.schema.json` refuses an unknown or wrongly typed key at every level. The chart refuses to render without an image digest (or, for kind only, a tag), so every check renders it with the values in `chart/ci/`: `production-values.yaml`, shaped like the on-premises overlay, and `kind-values.yaml`, for step 5.4's `ct install`.
+
+| Object | What it does |
+|---|---|
+| Deployment `<fullname>` | Two replicas spread over the nodes labeled `role=main` and `role=secondary`, rolled with a surge of one; the `apache_exporter` sidecar on 9117; readiness on `/readyz`, liveness on `/healthz`; the Secrets as files, no service account token |
+| Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: `wp core install --quiet --skip-email` on an empty database, nothing once installed |
+| CronJob `<fullname>-cron` | `wp cron event run --due-now` every 5 minutes |
+| HTTPRoute `<fullname>` | The site's hostnames on the public Gateway, in sync wave 1, after the Job |
+| CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway, the node and Prometheus only; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |
+| Service, ServiceAccount, PodDisruptionBudget, ServiceMonitor | The site on port 80 and the two metrics ports; no token; one replica kept through a drain; Prometheus's scrape of 9117 and 9118 |
+
+The `helm-unittest` suites in `chart/tests/` check these objects.
+
 ## Checks
 
 The pull-request workflow (`.github/workflows/pull-request.yml`) runs these; each runs locally too, with the tools from `.mise.toml` (`mise install`):
@@ -92,8 +108,13 @@ docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/app" russetleaf-wordpress
 docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/app" russetleaf-wordpress-ci:local composer run test:unit
 hadolint Dockerfile
 opengrep scan --config .opengrep/php.yml --error config wp-content www
-helm lint --strict chart
+helm lint --strict chart --values chart/ci/production-values.yaml
+helm lint --strict chart --values chart/ci/kind-values.yaml
 ct lint --charts chart --validate-maintainers=false --check-version-increment=false
+helm unittest chart
+mkdir -p rendered
+helm template wordpress chart --namespace wordpress --values chart/ci/production-values.yaml >rendered/production.yaml
+checkov -d rendered --framework kubernetes --compact
 docker build -t russetleaf-wordpress:local .
 container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
 python3 tools/merge_vex.py --out .vex/merged.openvex.json
