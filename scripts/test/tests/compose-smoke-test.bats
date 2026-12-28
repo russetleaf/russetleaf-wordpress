@@ -43,9 +43,13 @@ case "$*" in
   *9118/metrics*) printf "wordpress_info{version=\"7.2\"} 1\nwordpress_cron_overdue_events 0\n" ;;
   *rl-remoteip*) : ;;
   *"logs --no-log-prefix wordpress"*)
+    if [[ -n "${NO_ACCESS_LOG:-}" ]]; then
+      echo "AH00558: apache2: Could not reliably determine the server fully qualified domain name"
+      exit 0
+    fi
     printf "%s - - [28/Dec/2026:12:00:00 +0000] \"GET /healthz?rl-remoteip=untrusted HTTP/1.1\" 200 3 \"-\" \"curl\"\n" "${UNTRUSTED_LOGGED:-172.18.0.1}"
-    printf "198.51.100.7 - - [28/Dec/2026:12:00:01 +0000] \"GET /healthz?rl-remoteip=trusted HTTP/1.1\" 200 3 \"-\" \"-\"\n"
-    printf "127.0.0.1 - - [28/Dec/2026:12:00:02 +0000] \"GET /healthz?rl-remoteip=private HTTP/1.1\" 200 3 \"-\" \"-\"\n" ;;
+    printf "%s - - [28/Dec/2026:12:00:01 +0000] \"GET /healthz?rl-remoteip=trusted HTTP/1.1\" 200 3 \"-\" \"-\"\n" "${TRUSTED_LOGGED:-198.51.100.7}"
+    printf "%s - - [28/Dec/2026:12:00:02 +0000] \"GET /healthz?rl-remoteip=private HTTP/1.1\" 200 3 \"-\" \"-\"\n" "${PRIVATE_LOGGED:-127.0.0.1}" ;;
   *wp_cache_set*) printf "1{\n    \"name\": \"GET\",\n    \"attributes\": {\n        \"db.system.name\": \"%s\"\n    }\n}\n" "${CACHE_SYSTEM:-redis}" ;;
   *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
   *wp_remote_get*) echo done ;;
@@ -129,6 +133,32 @@ esac'
   [[ "${output}" == *"FAIL: CF-Connecting-IP from an untrusted address is ignored (logged: 198.51.100.7)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
   grep -q -- "logs --no-log-prefix wordpress" "${DOCKER_LOG}"
+}
+
+@test "CF-Connecting-IP not taken from a trusted proxy fails with exit code 65" {
+  export TRUSTED_LOGGED="127.0.0.1"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: CF-Connecting-IP from a trusted proxy is logged as the visitor's address (logged: 127.0.0.1)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "a private address taken from CF-Connecting-IP fails with exit code 65" {
+  export PRIVATE_LOGGED="10.9.9.9"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: a private address in CF-Connecting-IP is not taken as the visitor's (logged: 10.9.9.9)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "no access log line for the requests fails each address check with exit code 65" {
+  export NO_ACCESS_LOG="true"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: CF-Connecting-IP from an untrusted address is ignored (logged: no line)"* ]]
+  [[ "${output}" == *"FAIL: CF-Connecting-IP from a trusted proxy is logged as the visitor's address (logged: no line)"* ]]
+  [[ "${output}" == *"FAIL: a private address in CF-Connecting-IP is not taken as the visitor's (logged: no line)"* ]]
+  [[ "${output}" == *"3 check(s) failed"* ]]
 }
 
 @test "no Redis span with tracing on fails with exit code 65" {
