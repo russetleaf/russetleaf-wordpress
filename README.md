@@ -91,6 +91,7 @@ scripts/test/compose-smoke-test.sh
 |---|---|
 | Deployment `<fullname>` | Two replicas spread over the nodes labeled `role=main` and `role=secondary`, rolled with a surge of one; the `apache_exporter` sidecar on 9117; readiness on `/readyz`, liveness on `/healthz`; the Secrets as files, no service account token |
 | Job `<fullname>-install` | An Argo CD `Sync` hook in sync wave 0: `wp core install --quiet --skip-email` on an empty database, nothing once installed |
+| Job `<fullname>-update-db` | An Argo CD `PostSync` hook (step 5.7): `wp core update-db` once every resource is healthy, only when `wp core update-db --dry-run` reports an upgrade to do, after a release that changes `$wp_db_version` |
 | CronJob `<fullname>-cron` | `wp cron event run --due-now` every 5 minutes |
 | HTTPRoute `<fullname>` | The site's hostnames on the public Gateway, in sync wave 1, after the Job |
 | CiliumNetworkPolicy `<fullname>` | Ingress from the Gateway (8080) and Prometheus (9117, 9118) only, the kubelet's probes being allowed by Cilium itself; egress to DNS, MariaDB, Valkey, S3, SES and the OTLP collector only |

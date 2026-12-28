@@ -49,6 +49,14 @@ install:
   backoffLimit: 3
   activeDeadlineSeconds: 600
 
+# The database upgrade Job wordpress-update-db (step 5.7): an Argo CD PostSync hook that
+# runs `wp core update-db` only when `wp core update-db --dry-run` reports an upgrade to
+# do, after a release that changes $wp_db_version.
+updateDb:
+  enabled: true
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+
 database:
   # How db.php signs in: "password" (the Secret wordpress-db-active); "iam" is Phase 3's
   # extension point and is refused by the image until then.
