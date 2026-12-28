@@ -113,6 +113,20 @@ scripts/test/kind-test.sh
 kind delete cluster --name rl-ci
 ```
 
+On a machine where Docker needs `sudo` (the operator's workstation, where the operator is not in the `docker` group), `kind` needs it too, since it drives Docker. `sudo kind` would write the cluster's kubeconfig into root's home, where `kubectl` and `kind-test.sh` cannot find the context `kind-rl-ci`, so kind is given a file in the user's own home, and the run uses it. Each `sudo` asks for a YubiKey touch, then the workstation login password from the Bitwarden item `rl-onprem-ws01 - login`:
+
+```bash
+export KUBECONFIG="${HOME}/.kube/kind-rl-ci"
+sudo kind create cluster --config ci/kind.yaml --kubeconfig "${KUBECONFIG}"
+sudo chown "$(id -u):$(id -g)" "${KUBECONFIG}"
+sudo docker build -t ghcr.io/russetleaf/russetleaf-wordpress:ci .
+sudo kind load docker-image ghcr.io/russetleaf/russetleaf-wordpress:ci --name rl-ci
+scripts/test/kind-test.sh
+sudo kind delete cluster --name rl-ci --kubeconfig "${KUBECONFIG}"
+```
+
+`kind-test.sh`, like `kubectl` and `helm`, reads the context from `KUBECONFIG`, and takes only its API server address (`https://127.0.0.1:<port>`) from it; `kubectl` and `helm` run as the user, not as root.
+
 ## The chart
 
 `chart/` deploys the image (step 5.2); `russetleaf-gitops` holds each site's values and Secrets, and Argo CD deploys the published chart by digest. Every value is in `chart/values.yaml`, with its meaning, and `chart/values.schema.json` refuses an unknown or wrongly typed key at every level. The chart refuses to render without an image digest (or, for kind only, a tag), so every check renders it with the values in `chart/ci/`: `production-values.yaml`, shaped like the on-premises overlay, and `kind-values.yaml`, for step 5.4's kind tests.

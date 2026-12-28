@@ -24,3 +24,24 @@ misconfigurations:
       - "rendered/production.yaml"
     expired_at: 2027-12-29
     statement: No CPU limits by design (ADR 1026); the rendered chart only; step 5.2 decision 10B.
+
+  # CPU limits: none by design, only requests and a memory limit (ADR 1026: throttling
+  # slows a pod even on an idle node; Kyverno requires only memory limits); the same
+  # reason as .checkov.yaml's CKV_K8S_11. Limited to the kind run's manifests (step 5.4).
+  # Reviewed yearly.
+  - id: KSV-0011
+    paths:
+      - "ci/manifests/**"
+    expired_at: 2027-12-28
+    statement: No CPU limits by design (ADR 1026); kind run manifests only.
+
+  # Moto's image comes from its publisher's Docker Hub repository (motoserver/moto, ADR
+  # 1053), outside the trusted registries in .trivy/data (ghcr.io and quay.io), pinned by
+  # digest; only the kind run's stand-in and test pod use it, never the real cluster.
+  # Accepting this finding is pending the operator's decision. Reviewed yearly, or when
+  # Moto publishes to another registry.
+  - id: KSV-0125
+    paths:
+      - "ci/manifests/**"
+    expired_at: 2027-12-28
+    statement: Moto from Docker Hub, pinned by digest; kind run manifests only; acceptance pending the operator.
