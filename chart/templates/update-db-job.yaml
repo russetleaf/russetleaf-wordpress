@@ -20,8 +20,11 @@ with WP-CLI; this Job does it, so production's schema follows the code.
   needs an installed site), but outside Argo CD (helm install in kind, step 5.4) the
   hook annotations mean nothing and it is a plain Job created with the rest, at the same
   time as wordpress-install; there the dry run would fail on the empty database and
-  `helm install --wait --wait-for-jobs` with it. A database WP-CLI cannot reach
-  ("Error establishing a database connection") still fails the Job, so production never
+  `helm install --wait --wait-for-jobs` with it. It skips only when `wp core
+  is-installed` exits 1 with no output, WP-CLI's documented "not installed" answer (the
+  command "Doesn't produce output; uses exit codes to communicate whether WordPress is
+  installed"); any other failure (a database WP-CLI cannot reach, a PHP fatal error in a
+  plugin, a missing secret file, WP-CLI's own error) fails the Job, so production never
   skips an upgrade silently.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
@@ -57,13 +60,15 @@ spec:
             - -c
             - |
               set -euo pipefail
-              if ! installed="$(wp core is-installed 2>&1)"; then
-                if [[ "${installed}" == *"database connection"* ]]; then
-                  echo "${installed}" >&2
-                  exit 1
-                fi
+              rc=0
+              installed="$(wp core is-installed 2>&1)" || rc=$?
+              if ((rc == 1)) && [[ -z "${installed}" ]]; then
                 echo "WordPress is not installed yet: no database upgrade to do"
                 exit 0
+              elif ((rc != 0)); then
+                echo "${installed}" >&2
+                echo "wp core is-installed failed (exit ${rc}): not skipping the upgrade" >&2
+                exit 1
               fi
               report="$(wp core update-db --dry-run)"
               echo "${report}"
