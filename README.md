@@ -59,7 +59,7 @@ Secrets are read from files, everything else from environment variables. Each `*
 | Tracing | `OTEL_PHP_AUTOLOAD_ENABLED` and the other `OTEL_*` variables | `false` |
 | Where personal-data exports are written (step 5.2's decision 8, pending) | `RUSSETLEAF_PRIVACY_EXPORTS` | none: exports are refused until it is `bucket-root` (option A) or `uploads` (option B); the chart refuses to render without `privacyExports.location` |
 
-The object cache uses `INFO`, which the Valkey `wordpress` user needs allowed (`+info`, step 5.1's decision 6, a change to step 4.5's values in `russetleaf-gitops`). Behind the gateway, WordPress builds HTTPS links when `X-Forwarded-Proto` is `https`.
+The object cache uses `INFO`, which the Valkey `wordpress` user needs allowed (`+info`, step 5.1's decision 6, a change to step 4.5's values in `russetleaf-gitops`). The site always counts as HTTPS and the admin pages require it (`FORCE_SSL_ADMIN`), because every public request arrives through Cloudflare over HTTPS while the gateway replaces `X-Forwarded-Proto` with `http` (step 5.2's decision on `X-Forwarded-Proto`, option B); `RUSSETLEAF_FORCE_HTTPS=false` turns this off for the local Compose setup only.
 
 ## Running it locally
 

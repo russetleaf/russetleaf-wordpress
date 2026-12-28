@@ -103,6 +103,10 @@ fileExistenceTests:
     shouldExist: true
 
 fileContentTests:
+  - name: the site always counts as HTTPS and requires it for the admin pages (step 5.2, X-Forwarded-Proto B)
+    path: /usr/src/wordpress/wp-config.php
+    expectedContents: ["getenv_docker\\( 'RUSSETLEAF_FORCE_HTTPS', 'true' \\)", "define\\( 'FORCE_SSL_ADMIN', true \\)"]
+    excludedContents: ["HTTP_X_FORWARDED_PROTO"]
   - name: Apache listens on 8080 and 9118 only
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
