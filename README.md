@@ -55,9 +55,19 @@ Secrets are read from files, everything else from environment variables. Each `*
 | Site addresses | `WP_HOME`, `WP_SITEURL` | from the database |
 | File changes and WP-Cron on page views | `DISALLOW_FILE_MODS`, `DISABLE_WP_CRON` | `true`, `false` |
 | Apache workers (each holds one database connection) | `APACHE_MAX_REQUEST_WORKERS` | `10` |
+| The addresses trusted to send `CF-Connecting-IP`, space-separated (see [the visitor's address](#the-visitors-address)) | `APACHE_REMOTEIP_TRUSTED_PROXIES` | `10.244.0.0/16`, the on-premises cluster's pod subnet |
 | Tracing | `OTEL_PHP_AUTOLOAD_ENABLED` and the other `OTEL_*` variables | `false` |
 
 The object cache uses `INFO`, which the Valkey `wordpress` user needs allowed (`+info`, step 5.1's decision 6, a change to step 4.5's values in `russetleaf-gitops`). Behind the gateway, WordPress builds HTTPS links when `X-Forwarded-Proto` is `https`.
+
+### The visitor's address
+
+Apache logs every request on the site's port to standard output in the `combined` format, and `mod_remoteip` sets the address that format's first field (`%a`), PHP's `REMOTE_ADDR` and WordPress see: the visitor's, from Cloudflare's `CF-Connecting-IP` header, when the request came through the cluster's gateway. Step 7.9's CrowdSec reads this log.
+
+- **Cloudflare's header:** "`CF-Connecting-IP` provides the client IP address connecting to Cloudflare to the origin web server", and "To restore the original visitor IP address at your origin web server, Cloudflare recommends that your logs or applications look at `CF-Connecting-IP` or `True-Client-IP` instead of `X-Forwarded-For`. `CF-Connecting-IP` and `True-Client-IP` both have a consistent format containing only one IP address" ([Cloudflare, HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)). The same page adds: "Alternatively, use Cloudflare Tunnel and block direct public access to your origin", which is how the site is reached.
+- **Only the gateway is trusted:** Apache's documentation warns that "It is critical to only enable this behavior from intermediate hosts (proxies, etc) which are trusted by this server, since it is trivial for the remote useragent to impersonate another useragent" ([Apache, `mod_remoteip`](https://httpd.apache.org/docs/2.4/mod/mod_remoteip.html)). The official base image sets `RemoteIPHeader X-Forwarded-For` and `RemoteIPInternalProxy` for every private range, so any pod could set the address; `config/apache/remoteip.conf` replaces it with `RemoteIPHeader CF-Connecting-IP` and `RemoteIPTrustedProxy ${APACHE_REMOTEIP_TRUSTED_PROXIES}`.
+- **No private address from the header:** with `RemoteIPTrustedProxy`, "any intranet or private IP address reported by such proxies, including the 10/8, 172.16/12, 192.168/16, 169.254/16 and 127/8 blocks (or outside of the IPv6 public 2000::/3 block) are not trusted as the useragent IP" (the same page), so a forged header cannot claim an internal client. `mod_status` checks the connection's own address, `CONN_REMOTE_ADDR`, which this does not change.
+- **The trusted range:** `10.244.0.0/16`, the on-premises cluster's pod subnet (`pod_subnet` in `russetleaf-infra`'s `envs/onprem`), on the reading that Cilium's Envoy sends its requests to WordPress from an address in the node's pod range. Cilium's documentation does not state that address for HTTP routes; for passthrough it says "the source IP is Envoy (which is often the Node IP, depending on your Cilium config)" ([Cilium, Ingress](https://docs.cilium.io/en/stable/network/servicemesh/ingress/)). The range is to be confirmed on the cluster (the first field of the access log for a request through the gateway, with Hubble's view of the same flow) before step 5.2's values rely on it; if the gateway's requests come from the nodes' own addresses, the chart sets `APACHE_REMOTEIP_TRUSTED_PROXIES` to them. An address that is not trusted only loses the visitor's address in the log; it never lets a header through.
 
 ## Running it locally
 
@@ -74,7 +84,7 @@ The site is then at `http://localhost:8080`. Stop it and delete its volumes with
 docker compose --profile install down -v
 ```
 
-The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics and tracing), and stops the setup:
+The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics, the visitor's address in the access log and tracing), and stops the setup. In `compose.yaml` the container's own `127.0.0.1` stands in for the gateway as a trusted proxy, so the test sends `CF-Connecting-IP` both from a trusted and from an untrusted address:
 
 ```bash
 scripts/test/compose-smoke-test.sh

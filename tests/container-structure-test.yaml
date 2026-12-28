@@ -14,6 +14,8 @@ metadataTest:
       value: "false"
     - key: WP_CLI_CONFIG_PATH
       value: /etc/wp-cli/config.yml
+    - key: APACHE_REMOTEIP_TRUSTED_PROXIES
+      value: 10.244.0.0/16
 
 fileExistenceTests:
   - name: the project's wp-config.php, owned by root and only readable by the user
@@ -101,6 +103,16 @@ fileContentTests:
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
     excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
+  - name: mod_remoteip takes the visitor's address from CF-Connecting-IP, from the trusted proxies only
+    path: /etc/apache2/conf-enabled/remoteip.conf
+    expectedContents: ["(?m)^RemoteIPHeader CF-Connecting-IP$", "(?m)^RemoteIPTrustedProxy \\$\\{APACHE_REMOTEIP_TRUSTED_PROXIES\\}$"]
+    excludedContents: ["(?m)^RemoteIPHeader X-Forwarded-For", "(?m)^RemoteIPInternalProxy"]
+  - name: the combined log format starts with %a, the address mod_remoteip sets
+    path: /etc/apache2/apache2.conf
+    expectedContents: ["(?m)^LogFormat \"%a %l %u %t "]
+  - name: the site writes its access log in the combined format
+    path: /etc/apache2/sites-enabled/000-default.conf
+    expectedContents: ["(?m)^\\s*CustomLog \\$\\{APACHE_LOG_DIR\\}/access\\.log combined$"]
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
@@ -122,6 +134,10 @@ commandTests:
     command: apache2ctl
     args: ["-t"]
     expectedError: ["Syntax OK"]
+  - name: mod_remoteip is loaded
+    command: apache2ctl
+    args: ["-M"]
+    expectedOutput: ["(?m)^ remoteip_module "]
   - name: WP-CLI runs
     command: wp
     args: ["--version"]

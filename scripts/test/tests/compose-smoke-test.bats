@@ -41,6 +41,11 @@ case "$*" in
   *sha256sum*) echo manifest-ok ;;
   *server-status*) echo "BusyWorkers: 1" ;;
   *9118/metrics*) printf "wordpress_info{version=\"7.2\"} 1\nwordpress_cron_overdue_events 0\n" ;;
+  *rl-remoteip*) : ;;
+  *"logs --no-log-prefix wordpress"*)
+    printf "%s - - [28/Dec/2026:12:00:00 +0000] \"GET /healthz?rl-remoteip=untrusted HTTP/1.1\" 200 3 \"-\" \"curl\"\n" "${UNTRUSTED_LOGGED:-172.18.0.1}"
+    printf "198.51.100.7 - - [28/Dec/2026:12:00:01 +0000] \"GET /healthz?rl-remoteip=trusted HTTP/1.1\" 200 3 \"-\" \"-\"\n"
+    printf "127.0.0.1 - - [28/Dec/2026:12:00:02 +0000] \"GET /healthz?rl-remoteip=private HTTP/1.1\" 200 3 \"-\" \"-\"\n" ;;
   *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
   *wp_remote_get*) echo done ;;
   *) exit 0 ;;
@@ -114,6 +119,15 @@ esac'
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: the web installer, /wp-admin/install.php, is refused (403)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "CF-Connecting-IP taken from an untrusted address fails with exit code 65" {
+  export UNTRUSTED_LOGGED="198.51.100.7"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: CF-Connecting-IP from an untrusted address is ignored (logged: 198.51.100.7)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+  grep -q -- "logs --no-log-prefix wordpress" "${DOCKER_LOG}"
 }
 
 @test "--keep leaves the setup running, and --no-build does not build" {
