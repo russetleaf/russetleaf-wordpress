@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5d57fefe1c0aff725ed4665c4f7fec9d",
+    "content-hash": "98c198c47535d18258e21b33c5f1707e",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -1435,6 +1435,93 @@
             },
             "time": "2026-09-02T12:13:51+00:00",
             "published-time": "2026-09-11T17:50:23+00:00"
+        },
+        {
+            "name": "open-telemetry/opentelemetry-auto-redis",
+            "version": "dev-main",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/opentelemetry-php/contrib-auto-redis.git",
+                "reference": "96515731438ce91efc5dcdaa71175ca35c79b6c1"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/opentelemetry-php/contrib-auto-redis/zipball/96515731438ce91efc5dcdaa71175ca35c79b6c1",
+                "reference": "96515731438ce91efc5dcdaa71175ca35c79b6c1",
+                "shasum": ""
+            },
+            "require": {
+                "open-telemetry/api": "^1.10",
+                "open-telemetry/sem-conv": "^1.45",
+                "php": "^8.2",
+                "tbachert/spi": "^1.0.5"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3",
+                "open-telemetry/sdk": "^1.0",
+                "open-telemetry/sdk-configuration": "^0.10",
+                "open-telemetry/test-utils": "^0.3",
+                "phan/phan": "^6.0",
+                "phpstan/phpstan": "^2.2",
+                "phpstan/phpstan-phpunit": "^2.0",
+                "phpunit/phpunit": "^10.5 || ^11 || ^12 || ^13",
+                "predis/predis": "^2.2 || ^3.0",
+                "psalm/plugin-phpunit": "^0.19.2 || ^0.22",
+                "vimeo/psalm": "^6.10.0 || ^7.0"
+            },
+            "suggest": {
+                "ext-opentelemetry": "Required to provide auto-instrumentation hooks.",
+                "ext-redis": "To instrument the phpredis extension.",
+                "ext-relay": "To instrument the Relay extension.",
+                "predis/predis": "To instrument the Predis client."
+            },
+            "default-branch": true,
+            "type": "library",
+            "extra": {
+                "ci": {
+                    "services": [
+                        "redis"
+                    ],
+                    "additional-extensions": [
+                        "redis",
+                        "relay"
+                    ]
+                },
+                "spi-config": {
+                    "autoload-files": true
+                }
+            },
+            "autoload": {
+                "files": [
+                    "_register.php"
+                ],
+                "psr-4": {
+                    "OpenTelemetry\\Contrib\\Instrumentation\\Redis\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "Apache-2.0"
+            ],
+            "description": "OpenTelemetry auto-instrumentation for Redis clients (ext-redis, Predis, Relay).",
+            "homepage": "https://opentelemetry.io/docs/languages/php/",
+            "keywords": [
+                "Relay",
+                "instrumentation",
+                "open-telemetry",
+                "opentelemetry",
+                "otel",
+                "phpredis",
+                "predis",
+                "redis",
+                "tracing"
+            ],
+            "support": {
+                "issues": "https://github.com/opentelemetry-php/contrib-auto-redis/issues",
+                "source": "https://github.com/opentelemetry-php/contrib-auto-redis/tree/main"
+            },
+            "time": "2026-12-22T09:21:26+00:00",
+            "published-time": "2026-12-22T11:31:53+00:00"
         },
         {
             "name": "open-telemetry/opentelemetry-auto-wordpress",
@@ -5347,7 +5434,9 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "open-telemetry/opentelemetry-auto-redis": 20
+    },
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {

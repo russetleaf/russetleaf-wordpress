@@ -113,6 +113,9 @@ fileContentTests:
   - name: the site writes its access log in the combined format
     path: /etc/apache2/sites-enabled/000-default.conf
     expectedContents: ["(?m)^\\s*CustomLog \\$\\{APACHE_LOG_DIR\\}/access\\.log combined$"]
+  - name: the Redis instrumentation's Predis hooks are registered (composer.json provides the Predis bundled in Redis Object Cache)
+    path: /opt/russetleaf/vendor/composer/GeneratedServiceProviderData.php
+    expectedContents: ["Redis\\\\PredisInstrumentation::class"]
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]

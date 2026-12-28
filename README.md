@@ -19,7 +19,7 @@ What is in it:
 | Part | What it does |
 |---|---|
 | `wp-content/db.php` | The database drop-in: MariaDB over TLS, the server's certificate checked against the CA bundle (`mysqli_ssl_set()`, `MYSQLI_CLIENT_SSL`); the `password` sign-in mode, with `iam` left for Phase 3 |
-| `wp-content/object-cache.php` | Redis Object Cache's drop-in, placed at build time, using Valkey's `wordpress` ACL user through the bundled `Predis` client |
+| `wp-content/object-cache.php` | Redis Object Cache's drop-in, placed at build time, using Valkey's `wordpress` ACL user through the bundled `Predis` client, traced when tracing is on |
 | `wp-content/mu-plugins/russetleaf-loader.php` | Loads the must-use plugins below, and the two third-party ones (S3-Uploads, Redis Object Cache), so none can be turned off from the admin screens |
 | `mu-plugins/harden-users/` | Blocks anonymous user enumeration: author archives and `?author=` answer 404, the REST users routes 401, no users sitemap, no author in `oEmbed` responses, one sign-in error message |
 | `mu-plugins/metrics/` | `wordpress_cron_overdue_events`, `wordpress_object_cache_hit_ratio`, `wordpress_info` and three counts, on port 9118 only, cached for a minute |
@@ -30,7 +30,7 @@ What is in it:
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
 | `www/` | Served by Apache outside WordPress: `/healthz`, `/.well-known/security.txt`, and the metrics endpoint |
 | `config/` | `wp-config.php`, PHP's settings, Apache's listeners and sites, and WP-CLI's configuration |
-| OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress and `curl` instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` |
+| OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress, `curl` and Redis instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` (see [Redis tracing](#redis-tracing)) |
 | `wp` | WP-CLI, for the chart's CronJob and Jobs |
 
 ## Settings
@@ -69,6 +69,14 @@ Apache logs every request on the site's port to standard output in the `combined
 - **No private address from the header:** with `RemoteIPTrustedProxy`, "any intranet or private IP address reported by such proxies, including the 10/8, 172.16/12, 192.168/16, 169.254/16 and 127/8 blocks (or outside of the IPv6 public 2000::/3 block) are not trusted as the useragent IP" (the same page), so a forged header cannot claim an internal client. `mod_status` checks the connection's own address, `CONN_REMOTE_ADDR`, which this does not change.
 - **The trusted range:** `10.244.0.0/16`, the on-premises cluster's pod subnet (`pod_subnet` in `russetleaf-infra`'s `envs/onprem`), on the reading that Cilium's Envoy sends its requests to WordPress from an address in the node's pod range. Cilium's documentation does not state that address for HTTP routes; for passthrough it says "the source IP is Envoy (which is often the Node IP, depending on your Cilium config)" ([Cilium, Ingress](https://docs.cilium.io/en/stable/network/servicemesh/ingress/)). The range is to be confirmed on the cluster (the first field of the access log for a request through the gateway, with Hubble's view of the same flow) before step 5.2's values rely on it; if the gateway's requests come from the nodes' own addresses, the chart sets `APACHE_REMOTEIP_TRUSTED_PROXIES` to them. An address that is not trusted only loses the visitor's address in the log; it never lets a header through.
 
+### Redis tracing
+
+With tracing on, each command the object cache sends to Valkey is a span, from `open-telemetry/opentelemetry-auto-redis` ([README](https://github.com/open-telemetry/opentelemetry-php-contrib/tree/main/src/Instrumentation/Redis)), which "Creates a span for each command an application sends to Redis" and hooks the `Predis` client's "`Client::executeCommand()`, pipelines and transactions". Redis Object Cache uses `Predis` here (`WP_REDIS_CLIENT` is `predis` in `wp-config.php`), so the image needs no `redis` extension.
+
+- **What the spans hold:** "**`db.query.text` never contains values.** The first argument is kept, as for most commands it is the key, and each later argument becomes `?`", which keeps to [ADR 1006](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1006-tempo-tracing/)'s metadata only; the package's README adds "Keys are kept, so do not put secrets in key names". `OTEL_PHP_INSTRUMENTATION_REDIS_CAPTURE_QUERY_TEXT=false` leaves the query text out altogether.
+- **`Predis` is provided, not installed:** the instrumentation's `Predis` hooks are only registered when Composer reports `predis/predis` `^2.2 || ^3.0` as installed (its `PackageDependency` attribute), and Redis Object Cache bundles `Predis` 2.4.1 in its own `dependencies/` folder, where Composer does not see it. `composer.json` therefore declares `"provide": {"predis/predis": "2.4.1"}`, so the bundled copy, which the plugin patches, stays the only `Predis` in the image. The version there follows the plugin's bundled copy (`Predis\Client::VERSION`) when Renovate updates Redis Object Cache.
+- **No release yet:** the package was added to `opentelemetry-php-contrib` on 2026-12-22 and has no tagged release on `packagist.org`, only `dev-main`. `composer.json` requires `dev-main` (a commit reference there would fail `composer validate --strict`), and `composer.lock` pins the commit; the constraint becomes a version range like the other OpenTelemetry packages' once a release is tagged.
+
 ## Running it locally
 
 `compose.yaml` runs the image read-only with MariaDB (TLS 1.3 required), Valkey (step 4.5's ACL users) and Moto (S3, with ACLs disabled); step 5.4's tests use the same file. Every credential in `tests/compose/secrets/` is a fake, test-only value. Docker with Compose is needed:
@@ -84,7 +92,7 @@ The site is then at `http://localhost:8080`. Stop it and delete its volumes with
 docker compose --profile install down -v
 ```
 
-The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics, the visitor's address in the access log and tracing), and stops the setup. In `compose.yaml` the container's own `127.0.0.1` stands in for the gateway as a trusted proxy, so the test sends `CF-Connecting-IP` both from a trusted and from an untrusted address:
+The smoke test does all of this, checks the image (TLS 1.3 and a refused wrong CA, the object cache, an upload with its thumbnails in the bucket and their deletion, the read-only code, the manifest, the headers and blocked endpoints, `mod_status`, metrics, the visitor's address in the access log, and tracing with the object cache's Redis spans), and stops the setup. In `compose.yaml` the container's own `127.0.0.1` stands in for the gateway as a trusted proxy, so the test sends `CF-Connecting-IP` both from a trusted and from an untrusted address:
 
 ```bash
 scripts/test/compose-smoke-test.sh

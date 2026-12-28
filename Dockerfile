@@ -114,7 +114,9 @@ RUN groupadd --gid 10033 wordpress \
   && useradd --uid 10033 --gid 10033 --no-create-home --home-dir /nonexistent \
     --shell /usr/sbin/nologin wordpress
 
-# The OpenTelemetry extension, loaded but idle until OTEL_PHP_AUTOLOAD_ENABLED=true
+# The OpenTelemetry extension, loaded but idle until OTEL_PHP_AUTOLOAD_ENABLED=true. It
+# is the only extension the instrumentation packages need: the Redis instrumentation
+# hooks Predis, which is plain PHP (bundled in Redis Object Cache), so no ext-redis.
 COPY --from=otel /out/opentelemetry.so /tmp/opentelemetry.so
 RUN mv /tmp/opentelemetry.so "$(php -r 'echo ini_get("extension_dir");')/"
 

@@ -18,7 +18,8 @@ set -Eeuo pipefail
 #     and the metrics listener;
 #   - the access log records the visitor's address from CF-Connecting-IP only when a
 #     trusted proxy sent it, and never a private address from it;
-#   - OpenTelemetry is off by default and records spans once turned on.
+#   - OpenTelemetry is off by default and records spans once turned on, Redis commands
+#     among them.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
 # Needs Docker with Compose, and curl, on the machine it runs on (a workstation or a CI
@@ -435,22 +436,28 @@ function check_client_address() {
 }
 
 ########################################
-# Check OpenTelemetry: off by default, and spans recorded once turned on (written to
-# standard output by the SDK's console exporter, so no collector is needed)
+# Check OpenTelemetry: off by default, and spans recorded once turned on, a Redis
+# command's among them (written to standard output by the SDK's console exporter, so no
+# collector is needed)
 # Arguments:
 #   None
 ########################################
 function check_tracing() {
   local code='wp_remote_get("http://127.0.0.1:8080/healthz"); echo "done";' output
+  local cache_code='wp_cache_set("rl-smoke-test", "1"); echo wp_cache_get("rl-smoke-test");'
+  local -a otel_env=(-e OTEL_PHP_AUTOLOAD_ENABLED=true -e OTEL_TRACES_EXPORTER=console
+    -e OTEL_METRICS_EXPORTER=none -e OTEL_LOGS_EXPORTER=none -e OTEL_SERVICE_NAME=wordpress)
 
   log_step "OpenTelemetry"
   output="$(in_wordpress wp eval "${code}" 2>&1 || true)"
   check "$([[ "${output}" == "done" ]] && echo true || echo false)" "tracing is off by default (no spans written)"
 
-  output="$(compose exec -T -e OTEL_PHP_AUTOLOAD_ENABLED=true -e OTEL_TRACES_EXPORTER=console \
-    -e OTEL_METRICS_EXPORTER=none -e OTEL_LOGS_EXPORTER=none -e OTEL_SERVICE_NAME=wordpress \
-    wordpress wp eval "${code}" 2>&1 || true)"
+  output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${code}" 2>&1 || true)"
   check "$(contains "${output}" '"trace_id"')" "with OTEL_PHP_AUTOLOAD_ENABLED=true, spans are recorded"
+
+  output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${cache_code}" 2>&1 || true)"
+  check "$(contains "${output}" '"db.system.name": "redis"')" \
+    "the object cache's Redis commands are traced through Predis"
 }
 
 ########################################

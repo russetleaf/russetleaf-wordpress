@@ -46,6 +46,7 @@ case "$*" in
     printf "%s - - [28/Dec/2026:12:00:00 +0000] \"GET /healthz?rl-remoteip=untrusted HTTP/1.1\" 200 3 \"-\" \"curl\"\n" "${UNTRUSTED_LOGGED:-172.18.0.1}"
     printf "198.51.100.7 - - [28/Dec/2026:12:00:01 +0000] \"GET /healthz?rl-remoteip=trusted HTTP/1.1\" 200 3 \"-\" \"-\"\n"
     printf "127.0.0.1 - - [28/Dec/2026:12:00:02 +0000] \"GET /healthz?rl-remoteip=private HTTP/1.1\" 200 3 \"-\" \"-\"\n" ;;
+  *wp_cache_set*) printf "1{\n    \"name\": \"GET\",\n    \"attributes\": {\n        \"db.system.name\": \"%s\"\n    }\n}\n" "${CACHE_SYSTEM:-redis}" ;;
   *OTEL_PHP_AUTOLOAD_ENABLED=true*) echo "done[{\"context\":{\"trace_id\":\"abc\"}}]" ;;
   *wp_remote_get*) echo done ;;
   *) exit 0 ;;
@@ -128,6 +129,14 @@ esac'
   [[ "${output}" == *"FAIL: CF-Connecting-IP from an untrusted address is ignored (logged: 198.51.100.7)"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
   grep -q -- "logs --no-log-prefix wordpress" "${DOCKER_LOG}"
+}
+
+@test "no Redis span with tracing on fails with exit code 65" {
+  export CACHE_SYSTEM="none"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" == *"FAIL: the object cache's Redis commands are traced through Predis"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
 }
 
 @test "--keep leaves the setup running, and --no-build does not build" {
