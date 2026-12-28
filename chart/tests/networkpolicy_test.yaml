@@ -1,0 +1,104 @@
+# helm-unittest: the CiliumNetworkPolicy, the CronJob, the ServiceMonitor and the
+# PodDisruptionBudget (step 5.2). Run with `helm unittest chart`.
+# This program is licensed under the terms of the GNU General Public License v3.0.
+suite: the network policy, the CronJob and the monitoring
+templates:
+  - templates/networkpolicy.yaml
+  - templates/cronjob.yaml
+  - templates/servicemonitor.yaml
+  - templates/pdb.yaml
+release:
+  name: wordpress
+  namespace: wordpress
+values:
+  - ../ci/production-values.yaml
+tests:
+  - it: lets the Gateway and the node reach 8080, and only Prometheus the metrics ports
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.ingress[0].fromEntities
+          value:
+            - ingress
+            - host
+      - equal:
+          path: spec.ingress[1].fromEndpoints[0].matchLabels
+          value:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      - equal:
+          path: spec.ingress[1].toPorts[0].ports
+          value:
+            - port: "9118"
+              protocol: TCP
+            - port: "9117"
+              protocol: TCP
+
+  - it: allows egress to DNS with Cilium's DNS rule, MariaDB, Valkey, S3 and SES only
+    template: templates/networkpolicy.yaml
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 5
+      - equal:
+          path: spec.egress[0].toPorts[0].rules.dns[0].matchPattern
+          value: "*"
+      - equal:
+          path: spec.egress[1].toPorts[0].ports[0].port
+          value: "3306"
+      - equal:
+          path: spec.egress[2].toPorts[0].ports[0].port
+          value: "6379"
+      - equal:
+          path: spec.egress[3].toFQDNs[0].matchName
+          value: rl-ci-media-test.s3.amazonaws.com
+      - equal:
+          path: spec.egress[4].toFQDNs[0].matchName
+          value: email-smtp.us-east-1.amazonaws.com
+      - equal:
+          path: spec.egress[4].toPorts[0].ports[0].port
+          value: "587"
+
+  - it: adds the OTLP collector when it is set
+    template: templates/networkpolicy.yaml
+    set:
+      networkPolicy.otlp.namespace: logging-host
+      networkPolicy.otlp.labels:
+        app.kubernetes.io/name: alloy
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 6
+
+  - it: runs WP-Cron every 5 minutes, one run at a time
+    template: templates/cronjob.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: wordpress-cron
+      - equal:
+          path: spec.schedule
+          value: "*/5 * * * *"
+      - equal:
+          path: spec.concurrencyPolicy
+          value: Forbid
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command
+          value: ["wp", "cron", "event", "run", "--due-now"]
+
+  - it: scrapes the metrics listener and the exporter
+    template: templates/servicemonitor.yaml
+    asserts:
+      - equal:
+          path: spec.endpoints[0].port
+          value: metrics
+      - equal:
+          path: spec.endpoints[1].port
+          value: exporter
+
+  - it: keeps one replica through a drain
+    template: templates/pdb.yaml
+    asserts:
+      - equal:
+          path: spec.minAvailable
+          value: 1

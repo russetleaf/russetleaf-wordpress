@@ -1,0 +1,99 @@
+# helm-unittest: the first-run Job and the order Argo CD creates things in (step 5.2,
+# finding 12d). Run with `helm unittest chart`.
+# This program is licensed under the terms of the GNU General Public License v3.0.
+suite: the first-run Job and the sync waves
+templates:
+  - templates/install-job.yaml
+  - templates/httproute.yaml
+  - templates/serviceaccount.yaml
+release:
+  name: wordpress
+  namespace: wordpress
+values:
+  - ../ci/production-values.yaml
+tests:
+  - it: is an Argo CD Sync hook in wave 0 with BeforeHookCreation, never PostSync or PreSync
+    template: templates/install-job.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: wordpress-install
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation
+
+  - it: installs quietly, without email, only when WordPress is not installed
+    template: templates/install-job.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: if wp core is-installed; then
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: --skip-email --quiet
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: admin_password
+
+  - it: installs with the administrator rl-admin and the configured address
+    template: templates/install-job.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_ADMIN_USER
+            value: rl-admin
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RUSSETLEAF_ADMIN_EMAIL
+            value: wordpress-admin@example.com
+
+  - it: needs the administrator's address
+    template: templates/install-job.yaml
+    set:
+      install.adminEmail: ""
+    asserts:
+      - failedTemplate:
+          errorMessage: install.adminEmail must be set
+
+  - it: puts the HTTPRoute in wave 1, after the Job
+    template: templates/httproute.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "1"
+      - equal:
+          path: spec.hostnames
+          value:
+            - example.com
+            - www.example.com
+      - equal:
+          path: spec.parentRefs[0].name
+          value: ingress-public
+
+  - it: takes the route's hostname from the site's URL when none is given
+    template: templates/httproute.yaml
+    set:
+      httpRoute.hostnames: []
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value:
+            - example.com
+
+  - it: creates the ServiceAccount in wave -1, before the Job's pod
+    template: templates/serviceaccount.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+      - equal:
+          path: automountServiceAccountToken
+          value: false
