@@ -13,14 +13,13 @@ release:
 values:
   - ../ci/production-values.yaml
 tests:
-  - it: lets the Gateway and the node reach 8080, and only Prometheus the metrics ports
+  - it: lets only the Gateway reach 8080 (Cilium allows the node's probes itself), and only Prometheus the metrics ports
     template: templates/networkpolicy.yaml
     asserts:
       - equal:
           path: spec.ingress[0].fromEntities
           value:
             - ingress
-            - host
       - equal:
           path: spec.ingress[1].fromEndpoints[0].matchLabels
           value:
