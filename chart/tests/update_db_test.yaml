@@ -33,6 +33,12 @@ tests:
           path: spec.template.spec.containers[0].command[2]
           pattern: 'BASH_REMATCH\[2\] > BASH_REMATCH\[1\]\)\); then\n  wp core update-db\n'
 
+  - it: skips on a site not yet installed, but fails when the database cannot be reached
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'if ! installed="\$\(wp core is-installed 2>&1\)"; then\n  if \[\[ "\$\{installed\}" == \*"database connection"\* \]\]; then\n    echo "\$\{installed\}" >&2\n    exit 1\n  fi\n  echo "WordPress is not installed yet: no database upgrade to do"\n  exit 0\nfi\n'
+
   - it: runs the site's image with the pods' security context and the jobs' resources
     asserts:
       - matchRegex:

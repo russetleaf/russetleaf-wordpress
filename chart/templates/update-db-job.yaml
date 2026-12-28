@@ -15,7 +15,14 @@ with WP-CLI; this Job does it, so production's schema follows the code.
   if the upgrade must be undone (the rollback runbooks' schema-change path).
 - BeforeHookCreation (Argo CD's default, written out): the Job and its log stay until the
   next sync replaces them.
-Outside Argo CD (helm install in kind, step 5.4) it is a plain Job, created with the rest.
+- Skips, and succeeds, when the database answers but WordPress is not installed yet.
+  Under Argo CD that cannot happen (the PostSync hook waits for the pods' /readyz, which
+  needs an installed site), but outside Argo CD (helm install in kind, step 5.4) the
+  hook annotations mean nothing and it is a plain Job created with the rest, at the same
+  time as wordpress-install; there the dry run would fail on the empty database and
+  `helm install --wait --wait-for-jobs` with it. A database WP-CLI cannot reach
+  ("Error establishing a database connection") still fails the Job, so production never
+  skips an upgrade silently.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
 {{- if .Values.updateDb.enabled }}
@@ -50,6 +57,14 @@ spec:
             - -c
             - |
               set -euo pipefail
+              if ! installed="$(wp core is-installed 2>&1)"; then
+                if [[ "${installed}" == *"database connection"* ]]; then
+                  echo "${installed}" >&2
+                  exit 1
+                fi
+                echo "WordPress is not installed yet: no database upgrade to do"
+                exit 0
+              fi
               report="$(wp core update-db --dry-run)"
               echo "${report}"
               pattern='will be upgraded from db version ([0-9]+) to ([0-9]+)'
