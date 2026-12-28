@@ -19,6 +19,7 @@ function setup() {
   ln -s "$(command -v tail)" "${BIN}/tail"
   export DOCKER_LOG="${BATS_TEST_TMPDIR}/docker.log"
   export DELETED_FLAG="${BATS_TEST_TMPDIR}/deleted"
+  export INSTALLED_FLAG="${BATS_TEST_TMPDIR}/installed"
   # The single quotes are the stub's own code, expanded when the stub runs.
   # shellcheck disable=SC2016
   stub_script docker '
@@ -37,6 +38,7 @@ case "$*" in
       printf "uploads/rl-smoke-test.png\nuploads/rl-smoke-test-150x150.png\nuploads/rl-smoke-test-300x225.png\n"
     fi ;;
   *"post delete"*) : >"${DELETED_FLAG}" ;;
+  *"run --rm install"*) : >"${INSTALLED_FLAG}" ;;
   *"touch /usr/src/wordpress"*) exit 1 ;;
   *sha256sum*) echo manifest-ok ;;
   *server-status*) echo "BusyWorkers: 1" ;;
@@ -52,6 +54,7 @@ case "$*" in
   *http_code*)
     case "${url}" in
       *healthz) echo 200 ;;
+      *readyz) if [[ -f "${INSTALLED_FLAG}" ]]; then echo "${READYZ_STATUS:-200}"; else echo 503; fi ;;
       *xmlrpc.php) echo 403 ;;
       *version.php) echo 403 ;;
       *install.php) echo "${INSTALLER_STATUS:-403}" ;;
@@ -113,6 +116,15 @@ esac'
   run_isolated "${SCRIPT}" --no-color
   [ "${status}" -eq 65 ]
   [[ "${output}" == *"FAIL: the web installer, /wp-admin/install.php, is refused (403)"* ]]
+  [[ "${output}" == *"1 check(s) failed"* ]]
+}
+
+@test "a readiness check that stays at 503 after the install fails with exit code 65" {
+  export READYZ_STATUS="503"
+  run_isolated "${SCRIPT}" --no-color
+  [ "${status}" -eq 65 ]
+  [[ "${output}" != *"FAIL: /readyz answers 503 before WordPress is installed"* ]]
+  [[ "${output}" == *"FAIL: /readyz answers 200 once installed"* ]]
   [[ "${output}" == *"1 check(s) failed"* ]]
 }
 

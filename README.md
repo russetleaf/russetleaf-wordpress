@@ -28,7 +28,7 @@ What is in it:
 | `mu-plugins/smtp-ses/` | WordPress's mail through the SES SMTP endpoint with STARTTLS, the credentials from files |
 | `mu-plugins/trace-ids/` | Adds the active span's trace and span IDs to PHP's log lines, when tracing is on |
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
-| `www/` | Served by Apache outside WordPress: `/healthz`, `/.well-known/security.txt`, and the metrics endpoint |
+| `www/` | Served by Apache outside WordPress: `/healthz` (liveness), `/readyz` (readiness: WordPress installed and its database answering), `/.well-known/security.txt`, and the metrics endpoint |
 | `config/` | `wp-config.php`, PHP's settings, Apache's listeners and sites, and WP-CLI's configuration |
 | OpenTelemetry | The PHP extension (built with PIE) and the SDK, OTLP exporter and WordPress and `curl` instrumentation from Composer, off unless `OTEL_PHP_AUTOLOAD_ENABLED=true` |
 | `wp` | WP-CLI, for the chart's CronJob and Jobs |

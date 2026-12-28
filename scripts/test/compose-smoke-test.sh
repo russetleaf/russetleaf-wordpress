@@ -14,7 +14,8 @@ set -Eeuo pipefail
 #   - an upload lands in Moto's bucket with its thumbnails, and deleting it removes them;
 #   - the code cannot be written to, and the file manifest matches the plugins;
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
-#     installer, users and author endpoints, the health check, mod_status (local only)
+#     installer, users and author endpoints, the health and readiness checks (503 before
+#     the install, 200 after), mod_status (local only)
 #     and the metrics listener;
 #   - OpenTelemetry is off by default and records spans once turned on.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
@@ -222,6 +223,8 @@ function start_setup() {
     up_args+=(--build)
   fi
   compose "${up_args[@]}"
+  check "$([[ "$(status_of /readyz)" == "503" ]] && echo true || echo false)" \
+    "/readyz answers 503 before WordPress is installed"
   log_step "Installing WordPress"
   compose run --rm install
 }
@@ -342,6 +345,7 @@ function check_http() {
 
   log_step "HTTP"
   check "$([[ "$(status_of /healthz)" == "200" ]] && echo true || echo false)" "/healthz answers 200"
+  check "$([[ "$(status_of /readyz)" == "200" ]] && echo true || echo false)" "/readyz answers 200 once installed"
 
   headers="$(curl -s -D - -o /dev/null "${SITE}/.well-known/security.txt" || true)"
   body="$(curl -s "${SITE}/.well-known/security.txt" || true)"
