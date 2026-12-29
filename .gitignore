@@ -28,3 +28,7 @@ node_modules/
 # The release workflow's merged VEX document and the build's outputs
 /.vex/merged.openvex.json
 /dist/
+# The front-end checks' reports (step 5.11), kept as a workflow artifact on a failure
+/tests/e2e/reports/
+# Lighthouse CI's working folder (its kept reports are in tests/e2e/reports/lighthouse/)
+/tests/e2e/.lighthouseci/

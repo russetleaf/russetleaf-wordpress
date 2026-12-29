@@ -104,6 +104,48 @@ pre-commit run --all-files
 
 `composer install` puts S3-Uploads and Redis Object Cache in `wp-content/mu-plugins/` in the checkout, where Git ignores them; the image installs them from `composer.lock` itself.
 
+## Front-end checks
+
+The front-end quality gates ([step 5.11](https://docs.russetleaf.dev/specs/phase-1/5.11-front-end-quality-gates/)) run in job `image` of the pull-request workflow, after the smoke test, against the same Compose site. `scripts/test/front-end-test.sh` loads fixed sample content (`tests/e2e/seed/seed.php`: four dated posts in the category `rl-e2e-notes`, and two pictures drawn with GD), then runs the Playwright project in `tests/e2e/` in the pinned Playwright image (`PLAYWRIGHT_IMAGE` in the script, by tag and digest):
+
+| Check | What fails a pull request |
+|---|---|
+| **Screenshots** (`visual.spec.js`) | The home page, the newest post (`/?name=rl-e2e-newest-post`) and the archive (`/?category_name=rl-e2e-notes`), full page, 390 and 1280 CSS pixels wide, light and dark, differing from the baselines in `tests/e2e/visual.spec.js-snapshots/` |
+| **Accessibility** (`accessibility.spec.js`) | An axe-core violation of the WCAG 2.0 or 2.1 A or AA rules whose impact is `serious` or `critical`, on the same pages; `moderate` and `minor` ones are listed in the job summary |
+| **Budgets** (`lighthouserc.cjs`) | The median of three Lighthouse runs with mobile emulation over 2500 ms of Largest Contentful Paint, 199 ms of Total Blocking Time, or the page-weight budget |
+
+On a failure, the job keeps `tests/e2e/reports/` as the artifact `front-end-reports`: Playwright's HTML report, with the expected, actual and diff screenshots, and the Lighthouse reports. The packages are pinned in `tests/e2e/package-lock.json`; Renovate moves `@playwright/test`, `@axe-core/playwright` and the image in one pull request, which needs new baselines. Run the checks locally after the smoke test, which leaves the site running with `--keep`:
+
+```bash
+sudo scripts/test/compose-smoke-test.sh --keep
+sudo scripts/test/front-end-test.sh
+sudo docker compose --profile install down -v
+```
+
+### Updating the baselines
+
+A pull request that changes the look fails the screenshot check until its new baselines are committed in the same pull request, where the reviewer sees them. The baselines are made only in the pinned Playwright image, the environment CI compares them in, as Playwright's [Visual comparisons](https://playwright.dev/docs/test-snapshots) page asks ("run tests in the same environment where the baseline screenshots were generated"); a browser outside the image gives different pixels.
+
+1. Download the failed run's artifact `front-end-reports`, open `playwright/index.html`, and check that each diff is the change the pull request intends, and nothing else.
+2. On the pull request's branch, start the site and write the new baselines in the image (`sudo`, since the operator is not in the `docker` group; the files still belong to the operator):
+
+    ```bash
+    sudo scripts/test/compose-smoke-test.sh --keep
+    sudo scripts/test/front-end-test.sh --update-snapshots --no-lighthouse
+    sudo docker compose --profile install down -v
+    git status --short tests/e2e/visual.spec.js-snapshots/
+    ```
+
+    **Expected:** the script ends with `Every check passed.`, and `git status` lists only the screenshots of the pages the change touches.
+
+3. Commit the screenshots to the pull request (`git add tests/e2e/visual.spec.js-snapshots/<file>.png` for each), and push.
+
+A new Playwright version (the Renovate group's pull request) changes the browser, so every screenshot is made again the same way in that pull request.
+
+### Manual accessibility review
+
+Automated checks find only some problems: Playwright's [Accessibility testing](https://playwright.dev/docs/accessibility-testing) page says "many accessibility problems can only be discovered through manual testing". Before a release that changes the theme or a page template, the operator checks the changed pages by hand: every action works with the keyboard alone, with a visible focus; the page reads in a sensible order with a screen reader (Orca on the workstation); the text stays readable at 200 per cent zoom; and images that carry meaning have alternative text that says it.
+
 ## Releases
 
 Every push to `main` publishes a release (`.github/workflows/release.yml`), and so does the weekly rebuild (`rebuild.yml`). The base image is pinned by digest, so its operating-system and PHP patches arrive only when a Renovate pull request that moves the digest is merged; a rebuild alone uses the same base (whether those pull requests merge by themselves, or the weekly rebuild is dropped, is a decision pending). Only `refs/heads/main` publishes: a manual run from another branch publishes nothing.
