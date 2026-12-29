@@ -10,10 +10,11 @@
  * Files (each variable's *_FILE form names the file; the defaults are the chart's paths):
  *   WORDPRESS_DB_USER_FILE, WORDPRESS_DB_PASSWORD_FILE  the Secret wordpress-db-active
  *   WORDPRESS_SALTS_DIR                                 the eight keys and salts, one file each
- *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user
+ *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user (unless WORDPRESS_REDIS_DISABLED)
  *   S3_UPLOADS_KEY_FILE, S3_UPLOADS_SECRET_FILE         the media bucket's access key
  *   WORDPRESS_SMTP_USER_FILE, WORDPRESS_SMTP_PASSWORD_FILE  the SES SMTP credentials
  *   WORDPRESS_DB_SSL_CA                                 the CA bundle MariaDB's certificate is checked with
+ *   RUSSETLEAF_FORCE_HTTPS                              "false" only for local plain HTTP (default "true")
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -128,6 +129,9 @@ define( 'WP_DEBUG_DISPLAY', false );
 define( 'WP_DEBUG_LOG', false );
 
 // ** The object cache: Valkey through Redis Object Cache's Predis client ** //
+// Off where there is no Valkey (staging, step 5.6): the drop-in then defines no cache
+// functions and WordPress loads its own non-persistent cache.
+define( 'WP_REDIS_DISABLED', russetleaf_env_bool( 'WORDPRESS_REDIS_DISABLED', false ) );
 define( 'WP_REDIS_HOST', getenv_docker( 'WORDPRESS_REDIS_HOST', 'valkey' ) );
 define( 'WP_REDIS_PORT', (int) getenv_docker( 'WORDPRESS_REDIS_PORT', '6379' ) );
 define( 'WP_REDIS_CLIENT', 'predis' );
@@ -159,11 +163,15 @@ if ( false !== getenv( 'S3_UPLOADS_BUCKET' ) ) {
 
 // ** OpenTelemetry: off unless OTEL_PHP_AUTOLOAD_ENABLED=true (read by the SDK) ** //
 
-// Behind the gateway: WordPress builds HTTPS links when the request reached the gateway
-// over HTTPS.
-// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated,WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with a constant only.
-if ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( trim( explode( ',', $_SERVER['HTTP_X_FORWARDED_PROTO'] )[0] ) ) ) {
+// ** HTTPS (step 5.2's decision on X-Forwarded-Proto: option B) ** //
+// Every public request reaches the site only through Cloudflare over HTTPS and the
+// tunnel, while the cluster's gateway replaces X-Forwarded-Proto with "http" (Cilium's
+// default), so the header cannot be read. The site therefore always counts as HTTPS,
+// unless RUSSETLEAF_FORCE_HTTPS is "false" (the local Compose setup only), and the admin
+// pages require it (FORCE_SSL_ADMIN, as WordPress's HTTPS guide shows).
+if ( 'false' !== strtolower( (string) getenv_docker( 'RUSSETLEAF_FORCE_HTTPS', 'true' ) ) ) {
 	$_SERVER['HTTPS'] = 'on';
+	define( 'FORCE_SSL_ADMIN', true );
 }
 
 /** Absolute path to the WordPress directory. */

@@ -1,6 +1,6 @@
 # Accepted vulnerabilities (VEX)
 
-Each vulnerability the project accepts in the image is an [OpenVEX](https://openvex.dev/) document here, named after the vulnerability (`.vex/CVE-2026-6653.json`). `tools/merge_vex.py` checks every statement and merges them into one document, which Trivy reads in the pull-request and release workflows (`--vex`), and which the release attaches to the image as a signed attestation (`cosign attest --type openvex`). `.trivyignore` holds only secret and misconfiguration findings, never vulnerabilities.
+Each vulnerability the project accepts in the image is an [OpenVEX](https://openvex.dev/) document here, named after the vulnerability (`.vex/CVE-2026-6653.json`). `tools/merge_vex.py` checks every statement and merges them into one document, which Trivy reads in the pull-request and release workflows (`--vex`), and which the release attaches to the image as a signed attestation (`cosign attest --type openvex`). `.trivyignore.yaml` holds only secret and misconfiguration findings, never vulnerabilities.
 
 Each statement needs:
 

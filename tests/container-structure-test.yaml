@@ -40,6 +40,12 @@ fileExistenceTests:
   - name: the metrics plugin
     path: /usr/src/wordpress/wp-content/mu-plugins/metrics/metrics.php
     shouldExist: true
+  - name: the privacy-exports plugin (step 5.2, decision 8 option A)
+    path: /usr/src/wordpress/wp-content/mu-plugins/privacy-exports/privacy-exports.php
+    shouldExist: true
+  - name: the readiness check
+    path: /opt/russetleaf/www/health/readyz.php
+    shouldExist: true
   - name: the vendor folder, outside the web root
     path: /opt/russetleaf/vendor/autoload.php
     shouldExist: true
@@ -97,6 +103,10 @@ fileExistenceTests:
     shouldExist: true
 
 fileContentTests:
+  - name: the site always counts as HTTPS and requires it for the admin pages (step 5.2, X-Forwarded-Proto B)
+    path: /usr/src/wordpress/wp-config.php
+    expectedContents: ["getenv_docker\\( 'RUSSETLEAF_FORCE_HTTPS', 'true' \\)", "define\\( 'FORCE_SSL_ADMIN', true \\)"]
+    excludedContents: ["HTTP_X_FORWARDED_PROTO"]
   - name: Apache listens on 8080 and 9118 only
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
@@ -104,6 +114,18 @@ fileContentTests:
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
+  # PHP's memory_limit, in the two image files that change together with the chart's
+  # memory limit (step 5.2); the Compose smoke test checks what Apache's workers run with.
+  - name: Apache fixes PHP's memory_limit at 128M for its workers (php_admin_value)
+    path: /etc/apache2/conf-available/russetleaf.conf
+    expectedContents: ["(?m)^\\s*php_admin_value memory_limit 128M$"]
+    excludedContents: ["(?m)^\\s*php_value memory_limit"]
+  - name: PHP's settings give the same memory_limit, 128M
+    path: /usr/local/etc/php/conf.d/russetleaf.ini
+    expectedContents: ["(?m)^memory_limit = 128M$"]
+  - name: /readyz answers only requests that came through no proxy (step 5.2)
+    path: /etc/apache2/sites-available/000-default.conf
+    expectedContents: ["(?m)^\\s*Require expr \"-z req\\('X-Forwarded-For'\\) && %\\{REMOTE_ADDR\\} == %\\{CONN_REMOTE_ADDR\\}\"$"]
 
 commandTests:
   - name: runs as UID 10033
