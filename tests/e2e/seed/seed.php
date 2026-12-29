@@ -7,7 +7,8 @@
  *
  * It deletes every post, page, attachment and comment, then creates the same content on
  * every run: four posts with fixed dates in the category "Notes"
- * (rl-e2e-notes), the newest (rl-e2e-newest-post) with a featured image and an image in
+ * (rl-e2e-notes), the oldest (rl-e2e-first-post) with an approved comment for step
+ * 5.12's privacy check, the newest (rl-e2e-newest-post) with a featured image and an image in
  * its text, both drawn here with GD, so a screenshot changes only when the theme does
  * and no image file is kept in the repo. It also lets the browser read Moto's test
  * bucket without signing (a bucket policy). It refuses to run unless
@@ -199,8 +200,9 @@ $russetleaf_older = array(
 	array( 'rl-e2e-second-post', 'Backups that restore', '2026-01-03 09:00:00' ),
 	array( 'rl-e2e-third-post', 'Watching the site from outside', '2026-01-04 09:00:00' ),
 );
+$russetleaf_ids = array();
 foreach ( $russetleaf_older as $russetleaf_fields ) {
-	russetleaf_e2e_post(
+	$russetleaf_ids[ $russetleaf_fields[0] ] = russetleaf_e2e_post(
 		array(
 			'post_name'     => $russetleaf_fields[0],
 			'post_title'    => $russetleaf_fields[1],
@@ -209,6 +211,24 @@ foreach ( $russetleaf_older as $russetleaf_fields ) {
 			'post_content'  => sprintf( $russetleaf_paragraph, 'A post of fixed text, dated and ordered the same way on every run, so the archive and the home page change only when the theme does.' ),
 		)
 	);
+}
+
+// An approved comment on the oldest post, for step 5.12's privacy check (privacy.spec.js),
+// on a post the screenshots do not show, so the baselines stay as they are.
+$russetleaf_comment = wp_insert_comment(
+	array(
+		'comment_post_ID'      => $russetleaf_ids['rl-e2e-first-post'],
+		'comment_author'       => 'Seed commenter',
+		'comment_author_email' => 'rl-e2e-commenter@example.com',
+		'comment_author_url'   => '',
+		'comment_content'      => 'A comment from the seed content.',
+		'comment_approved'     => 1,
+		'comment_date'         => '2026-01-02 10:00:00',
+		'comment_date_gmt'     => '2026-01-02 10:00:00',
+	)
+);
+if ( ! $russetleaf_comment ) {
+	WP_CLI::error( 'the approved comment for the privacy check was not created' );
 }
 
 $russetleaf_newest = russetleaf_e2e_post(
