@@ -17,14 +17,10 @@ final class ThemeTest extends TestCase {
 
 	private const THEME = __DIR__ . '/../../wp-content/themes/russetleaf';
 
-	public function test_hooks_are_added_and_the_emoji_script_removed(): void {
+	public function test_hooks_are_added(): void {
 		$hooks = $GLOBALS['russetleaf_test_hooks'];
 		$this->assertSame( '__return_false', $hooks['wp_navigation_should_create_fallback'][0][0] );
 		$this->assertSame( 'RussetLeaf\Theme\filter_comment_form_defaults', $hooks['comment_form_defaults'][0][0] );
-		$removed = $GLOBALS['russetleaf_test_removed'];
-		$this->assertContains( array( 'print_emoji_detection_script', 7 ), $removed['wp_head'] );
-		$this->assertContains( array( 'wp_enqueue_emoji_styles', 10 ), $removed['wp_enqueue_scripts'] );
-		$this->assertContains( array( 'print_emoji_styles', 10 ), $removed['wp_print_styles'] );
 	}
 
 	public function test_the_comment_form_is_unchanged_without_a_privacy_page(): void {

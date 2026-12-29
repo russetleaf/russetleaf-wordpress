@@ -19,8 +19,12 @@
  * - require_name_email 1: a commenter gives a name and an email address (core's default,
  *   kept; the privacy notice says they are required to comment).
  *
- * WordPress's emoji script, the other request to another host, is removed by the theme
- * (step 5.10). The privacy page itself is published by the chart's install Job.
+ * It also removes WordPress's emoji detection script and its styles: in a browser that
+ * cannot draw an emoji, the script loads emoji images from s.w.org, the other request to
+ * another host (the spec's Approach: "the emoji script removed (a must-use plugin)"). Here
+ * rather than in the theme, so it holds whatever theme is active.
+ *
+ * The privacy page itself is published by the chart's install Job.
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -67,6 +71,14 @@ function register(): void {
 	foreach ( array_keys( settings() ) as $option ) {
 		add_filter( 'pre_option_' . $option, __NAMESPACE__ . '\fixed_value', 10, 2 );
 	}
+	remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
+	remove_action( 'admin_print_scripts', 'print_emoji_detection_script' );
+	remove_action( 'wp_enqueue_scripts', 'wp_enqueue_emoji_styles' );
+	remove_action( 'admin_enqueue_scripts', 'wp_enqueue_emoji_styles' );
+	// Kept by core for backwards compatibility and unhooked by wp_enqueue_emoji_styles(),
+	// which is removed above, so it is removed too.
+	remove_action( 'wp_print_styles', 'print_emoji_styles' );
+	remove_action( 'admin_print_styles', 'print_emoji_styles' );
 }
 
 register();

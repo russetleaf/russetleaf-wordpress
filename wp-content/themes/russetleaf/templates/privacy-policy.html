@@ -28,12 +28,12 @@
 		<li><strong>Commenters:</strong> the name, email address and website given in the comment form, and the IP address and user agent the comment arrived from. Purpose: publishing comments and moderating them against spam and abuse. Legal basis: legitimate interests, running a discussion under each post. A name and an email address are required to comment; the email address is never published. Every comment is held until it is approved, and no email about comments is sent anywhere.</li>
 		<li><strong>The commenter cookies:</strong> only when a commenter ticks the comment form's box, WordPress sets three cookies that remember the name, email address and website for the next comment. Legal basis: consent, which can be withdrawn at any time by clearing the site's cookies in the browser.</li>
 		<li><strong>Administrators:</strong> the Google Account used to sign in to the site's administration, and an audit record of their actions. Legal basis: legitimate interests, controlling who changes the site.</li>
-		<li><strong>Privacy requests:</strong> the email correspondence of a request, and for an erasure a keyed hash of the email address (see below). Legal basis: the legal obligation to answer the request.</li>
+		<li><strong>Privacy requests:</strong> the email correspondence of a request, and for an erasure a keyed hash of the email address (see "The erasure log" below). Legal basis: legitimate interests, answering the request and keeping it answered, as the site's own policy (see "How the GDPR applies" below).</li>
 	</ul>
 	<!-- /wp:list -->
 
 	<!-- wp:paragraph -->
-	<p>Anonymous visitors get no cookies from the site, no data in the browser's storage, no analytics, no advertising and no tracking, and pages load nothing from other companies' servers. The edge network, Cloudflare, may set strictly necessary security cookies (such as <code>__cf_bm</code>). Where legitimate interests are relied on, the assessment behind them is available on request.</p>
+	<p>Anonymous visitors get no cookies from the site, no data in the browser's storage, no analytics, no advertising and no tracking, and pages load nothing from other companies' servers. The edge network, Cloudflare, may set its strictly necessary security cookies, <code>__cf_bm</code> and <code>cf_clearance</code>. Where legitimate interests are relied on, the assessment behind them is available on request.</p>
 	<!-- /wp:paragraph -->
 
 	<!-- wp:heading -->
@@ -42,13 +42,22 @@
 
 	<!-- wp:list -->
 	<ul class="wp-block-list">
-		<li>Web server and application logs: 7 days; security logs (sign-ins and administrative actions): 90 days; request traces: 3 days.</li>
+		<li>Web server, application and security logs (including sign-ins and administrative actions): 7 days, and 14 days for the demonstration copy of the site at aws.russetleaf.dev. Request traces: 3 days.</li>
 		<li>Comments that are pending, marked as spam or deleted: removed after 30 days. Approved comments: the IP address and user agent are cleared after 30 days; the comment, its author's name, email address and website are kept while the comment is published.</li>
 		<li>Database backups: about 60 days, plus monthly copies kept for 12 months, and copies outside AWS kept for up to 35 days. A backup cannot be changed before it expires, so data erased from the site stays in backups until they expire, is never used from them for anything else, and is erased again if a backup is ever restored.</li>
 		<li>Administrators' audit records: 1 year.</li>
 		<li>Privacy requests and their correspondence: as long as needed to show that the request was answered.</li>
+		<li>The erasure log: as long as any backup taken before the erasure exists, so at most 12 months after the erasure.</li>
 	</ul>
 	<!-- /wp:list -->
+
+	<!-- wp:heading -->
+	<h2 class="wp-block-heading">The erasure log</h2>
+	<!-- /wp:heading -->
+
+	<!-- wp:paragraph -->
+	<p>Restoring a backup would bring back data erased after the backup was taken. So that an erasure is never undone, the site keeps, for each erasure, a keyed hash of the email address (HMAC-SHA-256 with a secret key), not the address itself. After any restore, the site's addresses are hashed with the same key, and the data of any address whose hash is in the log is erased again. The log and its key are kept as secrets, and the log is used for nothing else.</p>
+	<!-- /wp:paragraph -->
 
 	<!-- wp:heading -->
 	<h2 class="wp-block-heading">Who processes it</h2>
@@ -56,6 +65,10 @@
 
 	<!-- wp:paragraph -->
 	<p>The site runs on its own servers and uses these service providers, all in the United States, so personal data from other countries is transferred there: Amazon Web Services (storage of media, backups and logs; delivery of images through CloudFront, which receives each visitor's IP address), Cloudflare (the edge network every request passes through), Google Workspace (the privacy address's mailbox and administrators' accounts), Slack (operational alerts, which can contain an IP address) and GitHub (the source code; it holds no visitor's data). No personal data is sold or shared for advertising.</p>
+	<!-- /wp:paragraph -->
+
+	<!-- wp:paragraph -->
+	<p>The safeguard for these transfers is each provider's data processing terms: Amazon Web Services' and Google's include the European Commission's standard contractual clauses. The free plans the site uses from Cloudflare and Slack are not clearly covered by such terms, and GitHub's free plan is not covered; GitHub holds no visitor's or commenter's data. A copy of the terms that apply is available on request.</p>
 	<!-- /wp:paragraph -->
 
 	<!-- wp:heading -->

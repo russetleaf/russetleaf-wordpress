@@ -10,7 +10,7 @@ How the `russetleaf` block theme is designed and changed (Phase 1 [step 5.10](ht
 |---|---|
 | `wp-content/themes/russetleaf/style.css` | The theme's header (name, versions, GPL v3.0); no styles |
 | `wp-content/themes/russetleaf/theme.json` | The palette as `light-dark()` values with `color-scheme: light dark`, so each visitor's setting picks the mode; the system font stack; sizes, spacing and block styles |
-| `wp-content/themes/russetleaf/functions.php` | No fallback navigation post; the privacy link under the comment form once step 5.12 sets a privacy page; WordPress's emoji script removed, since it loads images from another host |
+| `wp-content/themes/russetleaf/functions.php` | No fallback navigation post; the privacy link under the comment form once step 5.12 sets a privacy page (WordPress's emoji script, which loads images from another host, is removed by the `privacy-settings` must-use plugin, step 5.12) |
 | `wp-content/themes/russetleaf/templates/` | `index`, `home`, `single` (a post), `page`, `archive` and `404` |
 | `wp-content/themes/russetleaf/parts/` | `header`, `footer` and `comments` |
 | `wp-content/themes/russetleaf/patterns/` | `hero`, `post-cards` and `about-project`, and two hidden from the block list: `site-logo` and `footer-links` |

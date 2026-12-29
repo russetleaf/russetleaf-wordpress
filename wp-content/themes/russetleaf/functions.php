@@ -7,10 +7,10 @@
  *   creates a fallback wp_navigation post in the database.
  * - The comment form: the privacy notice's link, once step 5.12 publishes the page, is
  *   added under the form; nothing is added until then.
- * - Nothing from another host: WordPress's emoji detection script, which loads emoji
- *   images from s.w.org in browsers that cannot draw an emoji, is removed with its
- *   styles, so anonymous pages load only from the site's own hosts (the design brief's
- *   constraint, which step 5.12's check enforces).
+ *
+ * WordPress's emoji script, which loads images from s.w.org, is removed by the
+ * privacy-settings must-use plugin (step 5.12), so it stays removed whatever theme is
+ * active.
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -53,11 +53,6 @@ function filter_comment_form_defaults( array $defaults ): array {
 function register(): void {
 	add_filter( 'wp_navigation_should_create_fallback', '__return_false' );
 	add_filter( 'comment_form_defaults', __NAMESPACE__ . '\filter_comment_form_defaults' );
-	remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
-	remove_action( 'wp_enqueue_scripts', 'wp_enqueue_emoji_styles' );
-	// Kept by core for backwards compatibility and unhooked by wp_enqueue_emoji_styles(),
-	// which is removed above, so it is removed too.
-	remove_action( 'wp_print_styles', 'print_emoji_styles' );
 }
 
 register();

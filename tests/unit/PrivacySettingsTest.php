@@ -22,6 +22,16 @@ final class PrivacySettingsTest extends TestCase {
 		}
 	}
 
+	public function test_the_emoji_script_and_styles_are_removed(): void {
+		$removed = $GLOBALS['russetleaf_test_removed'];
+		$this->assertContains( array( 'print_emoji_detection_script', 7 ), $removed['wp_head'] );
+		$this->assertContains( array( 'print_emoji_detection_script', 10 ), $removed['admin_print_scripts'] );
+		$this->assertContains( array( 'wp_enqueue_emoji_styles', 10 ), $removed['wp_enqueue_scripts'] );
+		$this->assertContains( array( 'wp_enqueue_emoji_styles', 10 ), $removed['admin_enqueue_scripts'] );
+		$this->assertContains( array( 'print_emoji_styles', 10 ), $removed['wp_print_styles'] );
+		$this->assertContains( array( 'print_emoji_styles', 10 ), $removed['admin_print_styles'] );
+	}
+
 	public function test_the_values_keep_data_at_home(): void {
 		$this->assertSame(
 			array(
