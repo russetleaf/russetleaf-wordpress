@@ -1,0 +1,53 @@
+{{- /*
+The CronJob wordpress-cron (step 5.2, decision 3A): WP-Cron every 5 minutes with
+`wp cron event run --due-now` in the WordPress image, since DISABLE_WP_CRON keeps page
+views from running it. One run at a time; WordPressCronBacklog fires when events stay
+overdue (wordpress_cron_overdue_events).
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.cron.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}-cron
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: cron
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  schedule: {{ .Values.cron.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 120
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: {{ .Values.cron.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "russetleaf-wordpress.podLabels" . | nindent 12 }}
+            app.kubernetes.io/component: cron
+        spec:
+          {{- include "russetleaf-wordpress.podCommon" . | nindent 10 }}
+          restartPolicy: Never
+          containers:
+            - name: cron
+              image: {{ include "russetleaf-wordpress.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["wp", "cron", "event", "run", "--due-now"]
+              env:
+                {{- include "russetleaf-wordpress.env" . | nindent 16 }}
+              resources:
+                {{- toYaml .Values.resources.jobs | nindent 16 }}
+              securityContext:
+                {{- include "russetleaf-wordpress.containerSecurityContext" . | nindent 16 }}
+              volumeMounts:
+                {{- include "russetleaf-wordpress.volumeMounts" . | nindent 16 }}
+          volumes:
+            {{- include "russetleaf-wordpress.volumes" . | nindent 12 }}
+{{- end }}

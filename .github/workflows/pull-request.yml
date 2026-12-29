@@ -1,12 +1,15 @@
 # The image's pull-request checks (Phase 1 step 5.1, the design's image build pipeline),
 # beside ci.yml's shared checks (gitleaks, Checkov on the workflows and the Dockerfile,
-# zizmor) and dependency-review.yml. Every check here also runs locally (README.md).
+# zizmor), dependency-review.yml and ci-kind.yml (the chart in kind, step 5.4). Every
+# check here also runs locally (README.md).
 #   php     composer validate and audit, PHPCS with the WordPress Coding Standards,
 #           PHPStan and the unit tests, in the image's own PHP (the Dockerfile's ci stage)
 #   lint    hadolint, Opengrep, the chart (helm lint, ct lint, Checkov), Trivy's
-#           misconfiguration scan, the VEX statements and the Python tools' tests
+#           misconfiguration scan, the VEX statements, and the Python tools' and
+#           ci/test_site.py's unit tests
 #   image   the build, container-structure-test, Trivy (critical vulnerabilities with a
 #           fix, any secret), the CIS Docker Benchmark report, and the Compose smoke test
+#           (with ci/test_site.py, the kind run's tests, against Compose)
 #   wpscan  WPScan's API, when composer.lock or the Dockerfile changes (spec decision 4)
 
 name: pull-request
@@ -54,17 +57,31 @@ jobs:
         run: hadolint Dockerfile
       - name: PHP rules (Opengrep)
         run: opengrep scan --config .opengrep/php.yml --error config wp-content www
-      - name: Chart (helm lint, ct lint, Checkov)
+      - name: Chart (helm lint, ct lint, helm-unittest, Checkov)
+        # The chart refuses to render without an image digest, so every check renders it
+        # with the values in chart/ci/: production-values.yaml (every object the
+        # on-premises overlay turns on) and kind-values.yaml (step 5.4's ct install).
+        # Checkov scans the production rendering; the kind one pulls by tag on purpose.
         run: |
-          helm lint --strict chart
+          for values in chart/ci/*-values.yaml; do
+            helm lint --strict chart --values "${values}"
+          done
           ct lint --charts chart --validate-maintainers=false --check-version-increment=false
-          checkov -d chart --framework helm --compact
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0
+          helm unittest chart
+          mkdir -p rendered
+          helm template wordpress chart --namespace wordpress --values chart/ci/production-values.yaml >rendered/production.yaml
+          checkov -d rendered --framework kubernetes --compact
       - name: Misconfigurations (Trivy)
-        run: trivy config --exit-code 1 .
+        # .trivy/data trusts ghcr.io and quay.io for KSV-0125; .trivyignore.yaml holds the
+        # accepted findings, each limited to its paths (step 5.2 spec, decision 10B).
+        run: trivy config --config-data .trivy/data --ignorefile .trivyignore.yaml --exit-code 1 .
       - name: VEX statements
         run: python3 tools/merge_vex.py --check
       - name: The tools' tests
         run: python3 -m unittest discover -s tools/tests
+      - name: The site tests' own tests (ci/test_site.py, step 5.4)
+        run: python3 -m unittest discover -s ci/tests
 
   image:
     runs-on: ubuntu-24.04

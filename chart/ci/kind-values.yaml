@@ -1,0 +1,51 @@
+# The chart's values in kind (step 5.4's scripts/test/kind-test.sh; helm lint and ct lint
+# render every ci/*-values.yaml file): the image loaded into kind by tag, one replica on
+# any node, the stand-ins in the namespace wordpress-deps-test (Moto for S3, a plain
+# MariaDB with production's TLS settings), Valkey from its chart in the release's
+# namespace, no SMTP, and none of the kinds a bare kind cluster lacks (the Gateway API's
+# HTTPRoute, Cilium's policy, Prometheus Operator's ServiceMonitor). kind-test.sh creates
+# the Secrets and the CA ConfigMap the chart mounts, as tests/compose/ does for Compose.
+#
+# WP_ENVIRONMENT_TYPE is local so application passwords work over HTTP inside the
+# cluster (WordPress: is_ssl() || 'local' === wp_get_environment_type()); production
+# never sets it.
+image:
+  tag: ci
+  pullPolicy: Never
+site:
+  # The in-cluster name the test pod site-test uses: WordPress redirects any other host
+  # to its home URL.
+  url: http://wordpress.wordpress-test.svc.cluster.local
+  environmentType: local
+  # The kind site and Moto are served over plain HTTP; with HTTPS forced, WordPress's
+  # wp_get_attachment_url() rewrites media addresses to https ("On SSL front end, URLs
+  # should be HTTPS", wp-includes/post.php), and the test's media check would fail.
+  forceHttps: false
+install:
+  adminUser: rl-ci-admin-test
+  adminEmail: rl-ci-admin-test@example.com
+database:
+  # MariaDB's server certificate names this host (kind-test.sh)
+  host: mariadb.wordpress-deps-test.svc.cluster.local
+media:
+  bucket: rl-ci-media-test
+  bucketUrl: http://moto.wordpress-deps-test.svc.cluster.local:5000/rl-ci-media-test
+  endpoint: http://moto.wordpress-deps-test.svc.cluster.local:5000
+# A value for the test only, since the chart has none while decision 8 is pending.
+privacyExports:
+  location: bucket-root
+mail:
+  enabled: false
+replicaCount: 1
+placement:
+  nodeLabelValues: []
+exporter:
+  enabled: false
+httpRoute:
+  enabled: false
+serviceMonitor:
+  enabled: false
+networkPolicy:
+  enabled: false
+podDisruptionBudget:
+  enabled: false

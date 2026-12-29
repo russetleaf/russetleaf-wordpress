@@ -1,0 +1,35 @@
+{{- /*
+The Service wordpress: the site on port 80 for the HTTPRoute, and the two metrics ports
+for the ServiceMonitor. The network policy lets only Prometheus reach the metrics ports.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "russetleaf-wordpress.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    - name: metrics
+      port: 9118
+      targetPort: metrics
+      protocol: TCP
+    {{- if .Values.exporter.enabled }}
+    - name: exporter
+      port: {{ .Values.exporter.port }}
+      targetPort: exporter
+      protocol: TCP
+    {{- end }}

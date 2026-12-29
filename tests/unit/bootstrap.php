@@ -42,6 +42,20 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	return add_filter( $hook, $callback, $priority, $args );
 }
 
+$GLOBALS['russetleaf_test_json_errors'] = array();
+
+/**
+ * Records the error WordPress's wp_send_json_error() would send, then ends the call, as
+ * WordPress's ends the request.
+ *
+ * @param mixed $data The error.
+ * @throws RuntimeException Always.
+ */
+function wp_send_json_error( $data = null ) {
+	$GLOBALS['russetleaf_test_json_errors'][] = $data;
+	throw new RuntimeException( 'wp_send_json_error' );
+}
+
 /**
  * WordPress's wp_parse_url(), which wraps parse_url().
  *
@@ -148,6 +162,7 @@ class WP_REST_Request {
 
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/harden-users/harden-users.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/privacy-exports/privacy-exports.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/security-headers/security-headers.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/smtp-ses/smtp-ses.php';

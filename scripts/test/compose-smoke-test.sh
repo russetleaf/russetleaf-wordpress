@@ -14,12 +14,16 @@ set -Eeuo pipefail
 #   - an upload lands in Moto's bucket with its thumbnails, and deleting it removes them;
 #   - the code cannot be written to, and the file manifest matches the plugins;
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
-#     installer, users and author endpoints, the health check, mod_status (local only)
-#     and the metrics listener;
-#   - OpenTelemetry is off by default and records spans once turned on.
+#     installer, users and author endpoints, the health and readiness checks (503 before
+#     the install, 200 after, 403 through a proxy that sets X-Forwarded-For, as the
+#     gateway does), mod_status (local only) and the metrics listener;
+#   - Apache's workers run with PHP's memory_limit at 128M, which WordPress cannot raise
+#     (php_admin_value; step 5.2's memory budget relies on it);
+#   - OpenTelemetry is off by default and records spans once turned on;
+#   - the kind run's integration tests (ci/test_site.py, step 5.4) pass against Compose.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
-# Needs Docker with Compose, and curl, on the machine it runs on (a workstation or a CI
+# Needs Docker with Compose, curl and Python 3 on the machine it runs on (a workstation or a CI
 # runner); nothing else is installed or changed outside Docker.
 #
 # This program is licensed under the terms of the GNU General Public License v3.0.
@@ -222,6 +226,8 @@ function start_setup() {
     up_args+=(--build)
   fi
   compose "${up_args[@]}"
+  check "$([[ "$(status_of /readyz)" == "503" ]] && echo true || echo false)" \
+    "/readyz answers 503 before WordPress is installed"
   log_step "Installing WordPress"
   compose run --rm install
 }
@@ -255,8 +261,8 @@ function check_plugins() {
   local loaded status
 
   log_step "Plugins and object cache"
-  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : ""));' 2>&1 || true)"
-  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses")" \
+  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : "", function_exists("RussetLeaf\\PrivacyExports\\register") ? "privacy-exports" : ""));' 2>&1 || true)"
+  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports")" \
     "S3-Uploads and the project's must-use plugins are loaded (got: ${loaded})"
 
   status="$(in_wordpress wp redis status 2>&1 || true)"
@@ -315,6 +321,26 @@ function check_media() {
 }
 
 ########################################
+# Run the kind run's integration tests (ci/test_site.py, step 5.4) against Compose, with
+# an application password for the test administrator passed on standard input, so it
+# is never printed or written to a file
+# Globals:
+#   REPO_DIR (read)
+# Arguments:
+#   None
+########################################
+function check_site_test() {
+  local output
+
+  log_step "The site's integration tests (ci/test_site.py)"
+  output="$(in_wordpress wp user application-password create rl-ci-admin-test site-test --porcelain |
+    python3 "${REPO_DIR}/ci/test_site.py" --base-url http://localhost:8080 \
+      --s3-endpoint http://localhost:5000 --app-password-file - 2>&1 || true)"
+  printf '%s\n' "${output}"
+  check "$(contains "${output}" "All tests passed")" "ci/test_site.py passes against Compose"
+}
+
+########################################
 # Check the read-only code tree and the file manifest
 # Arguments:
 #   None
@@ -338,10 +364,14 @@ function check_files() {
 #   None
 ########################################
 function check_http() {
-  local headers body
+  local headers body status
 
   log_step "HTTP"
   check "$([[ "$(status_of /healthz)" == "200" ]] && echo true || echo false)" "/healthz answers 200"
+  check "$([[ "$(status_of /readyz)" == "200" ]] && echo true || echo false)" "/readyz answers 200 once installed"
+  status="$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 203.0.113.10' "${SITE}/readyz" || true)"
+  check "$([[ "${status}" == "403" ]] && echo true || echo false)" \
+    "/readyz is refused through a proxy that sets X-Forwarded-For, as the gateway does (403)"
 
   headers="$(curl -s -D - -o /dev/null "${SITE}/.well-known/security.txt" || true)"
   body="$(curl -s "${SITE}/.well-known/security.txt" || true)"
@@ -380,6 +410,12 @@ function check_local_endpoints() {
   metrics="$(in_wordpress php -r 'echo @file_get_contents("http://127.0.0.1:9118/metrics");' 2>&1 || true)"
   check "$(contains "${metrics}" "wordpress_info{")" "the metrics listener serves wordpress_info"
   check "$(contains "${metrics}" "wordpress_cron_overdue_events ")" "the metrics listener serves wordpress_cron_overdue_events"
+  # Read from the Apache worker that answers, so php_admin_value applies, as it does for
+  # the site's requests (the command line's php does not read Apache's settings).
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_bytes 134217728")" \
+    "Apache's workers run with PHP's memory_limit at 128M"
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_changeable 0")" \
+    "WordPress cannot raise memory_limit in Apache's workers (php_admin_value)"
 }
 
 ########################################
@@ -423,6 +459,7 @@ function main() {
   check_plugins
   check_editor_rest
   check_media
+  check_site_test
   check_files
   check_http
   check_local_endpoints
