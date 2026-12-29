@@ -1,0 +1,16 @@
+# This program is licensed under the terms of the GNU General Public License v3.0.
+#
+# Data for Trivy's misconfiguration checks, passed with --config-data .trivy/data in the
+# pull-request workflow's lint job. KSV-0125 (untrusted registry) trusts only the
+# registries listed here; the list replaces Trivy's default (Azure, ECR and GCR hosts)
+# entirely, so an image from any other registry still fails. Trivy matches the host only
+# (the reference before the first "/"), so the owners (russetleaf on ghcr.io, lusitaniae
+# on quay.io) are held by the images' digests in the chart's values, by review, and at
+# admission by Kyverno's restrict-image-registries (step 6.1). Add a registry here only
+# with the image that needs it (step 5.2 spec, decision 10B).
+# Format: https://trivy.dev/docs/dev/scanner/misconfiguration/custom/data/
+
+ksv0125:
+  trusted_registries:
+    - ghcr.io
+    - quay.io

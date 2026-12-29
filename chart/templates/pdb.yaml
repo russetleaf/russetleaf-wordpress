@@ -1,0 +1,22 @@
+{{- /*
+The PodDisruptionBudget wordpress: a node drain keeps one replica serving.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "russetleaf-wordpress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+{{- end }}

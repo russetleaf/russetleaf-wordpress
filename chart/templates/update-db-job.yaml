@@ -1,0 +1,91 @@
+{{- /*
+The database upgrade Job wordpress-update-db (step 5.7): an Argo CD PostSync hook, which
+Argo CD runs once the sync's hooks and manifests have applied and every resource is
+healthy, so it runs against the new pods' code. WordPress applies a core schema change
+(a new $wp_db_version) only when someone runs the upgrade, from the admin screens or
+with WP-CLI; this Job does it, so production's schema follows the code.
+- Changes nothing unless `wp core update-db --dry-run` reports "WordPress database will
+  be upgraded from db version <old> to <new>." with <new> above <old>, which happens
+  only after a release that raises $wp_db_version; otherwise it prints WP-CLI's report
+  and exits. After a rollback to older code over a newer schema (the rollback runbooks),
+  the dry run reports an "upgrade" to the lower version, and the Job leaves the
+  database alone rather than let older code write its lower db_version.
+- The database was backed up seconds before the rollout by the Application's PreSync
+  hook (russetleaf-gitops, apps/wordpress/base/backup-presync.yaml), the restore point
+  if the upgrade must be undone (the rollback runbooks' schema-change path).
+- BeforeHookCreation (Argo CD's default, written out): the Job and its log stay until the
+  next sync replaces them.
+- Skips, and succeeds, when the database answers but WordPress is not installed yet.
+  Under Argo CD that cannot happen (the PostSync hook waits for the pods' /readyz, which
+  needs an installed site), but outside Argo CD (helm install in kind, step 5.4) the
+  hook annotations mean nothing and it is a plain Job created with the rest, at the same
+  time as wordpress-install; there the dry run would fail on the empty database and
+  `helm install --wait --wait-for-jobs` with it. It skips only when `wp core
+  is-installed` exits 1 with no output, WP-CLI's documented "not installed" answer (the
+  command "Doesn't produce output; uses exit codes to communicate whether WordPress is
+  installed"); any other failure (a database WP-CLI cannot reach, a PHP fatal error in a
+  plugin, a missing secret file, WP-CLI's own error) fails the Job, so production never
+  skips an upgrade silently.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.updateDb.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}-update-db
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: update-db
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: {{ .Values.updateDb.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.updateDb.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "russetleaf-wordpress.podLabels" . | nindent 8 }}
+        app.kubernetes.io/component: update-db
+    spec:
+      {{- include "russetleaf-wordpress.podCommon" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: update-db
+          image: {{ include "russetleaf-wordpress.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              rc=0
+              installed="$(wp core is-installed 2>&1)" || rc=$?
+              if ((rc == 1)) && [[ -z "${installed}" ]]; then
+                echo "WordPress is not installed yet: no database upgrade to do"
+                exit 0
+              elif ((rc != 0)); then
+                echo "${installed}" >&2
+                echo "wp core is-installed failed (exit ${rc}): not skipping the upgrade" >&2
+                exit 1
+              fi
+              report="$(wp core update-db --dry-run)"
+              echo "${report}"
+              pattern='will be upgraded from db version ([0-9]+) to ([0-9]+)'
+              if [[ "${report}" =~ ${pattern} ]] && ((BASH_REMATCH[2] > BASH_REMATCH[1])); then
+                wp core update-db
+              else
+                echo "No database upgrade to do"
+              fi
+          env:
+            {{- include "russetleaf-wordpress.env" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources.jobs | nindent 12 }}
+          securityContext:
+            {{- include "russetleaf-wordpress.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            {{- include "russetleaf-wordpress.volumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "russetleaf-wordpress.volumes" . | nindent 8 }}
+{{- end }}

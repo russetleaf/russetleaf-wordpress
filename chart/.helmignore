@@ -1,5 +1,7 @@
-# Left out of the packaged chart: the kind test values (step 5.4) and editor files.
+# Left out of the packaged chart: the check values (chart/ci/), the helm-unittest tests and
+# editor files.
 ci/
+tests/
 .DS_Store
 *.swp
 *.bak

@@ -1,0 +1,31 @@
+{{- /*
+The ServiceMonitor wordpress: the apache_exporter sidecar (9117) and the metrics
+listener (9118, the metrics must-use plugin). Prometheus reads ServiceMonitors from every
+namespace (step 4.4).
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  selector:
+    matchLabels:
+      {{- include "russetleaf-wordpress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+    {{- if .Values.exporter.enabled }}
+    - port: exporter
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+    {{- end }}
+{{- end }}

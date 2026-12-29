@@ -1,0 +1,62 @@
+# helm-unittest: the database upgrade Job (step 5.7). Run with `helm unittest chart`.
+# This program is licensed under the terms of the GNU General Public License v3.0.
+suite: the database upgrade Job
+templates:
+  - templates/update-db-job.yaml
+release:
+  name: wordpress
+  namespace: wordpress
+values:
+  - ../ci/production-values.yaml
+tests:
+  - it: is an Argo CD PostSync hook with BeforeHookCreation
+    asserts:
+      - equal:
+          path: metadata.name
+          value: wordpress-update-db
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PostSync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook-delete-policy"]
+          value: BeforeHookCreation
+
+  - it: upgrades only when the dry run reports an upgrade to a higher db version
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'report="\$\(wp core update-db --dry-run\)"'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "pattern='will be upgraded from db version \\(\\[0-9\\]\\+\\) to \\(\\[0-9\\]\\+\\)'"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'BASH_REMATCH\[2\] > BASH_REMATCH\[1\]\)\); then\n  wp core update-db\n'
+
+  - it: skips only on is-installed's exit 1 with no output, and fails on any other error
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'rc=0\ninstalled="\$\(wp core is-installed 2>&1\)" \|\| rc=\$\?\nif \(\(rc == 1\)\) && \[\[ -z "\$\{installed\}" \]\]; then\n  echo "WordPress is not installed yet: no database upgrade to do"\n  exit 0\nelif \(\(rc != 0\)\); then\n  echo "\$\{installed\}" >&2\n  echo "wp core is-installed failed \(exit \$\{rc\}\): not skipping the upgrade" >&2\n  exit 1\nfi\n'
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'database connection'
+
+  - it: runs the site's image with the pods' security context and the jobs' resources
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: '^ghcr\.io/russetleaf/russetleaf-wordpress@sha256:[0-9a-f]{64}$'
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: is left out when disabled
+    set:
+      updateDb.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
