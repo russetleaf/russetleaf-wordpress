@@ -1,9 +1,13 @@
 Actuals
+[Aa]djustability
+Advisera(?:'s)?
+[Aa]gentless
 AICPA(?:'s)?
 ALBs?
 Alertmanager
 Altis
 [Aa]uthenticators?
+auditd
 authorizers?
 Backblaze
 bashate
@@ -12,6 +16,7 @@ Bitwarden
 blackbox
 Bottlerocket
 Buildx
+[Cc]anarying
 CAs
 Ceph
 Chainguard
@@ -20,19 +25,28 @@ CISA(?:'s)?
 cloudflared
 CNIs?
 commenters?
+Compucycle
+comrak
 cookieless
 Crossplane
+Danby
 Deepfence
 Dex
+DoiT(?:'s)?
 DORA(?:'s)?
 EFS
 EKS
+enricher
 Ente
 Env
+Erecycler(?:'s)?
 etcd
 Falco
 Falcosidekick
+Fastmail(?:'s)?
+Firefox
 Firehose
+Flexsave
 fmt
 Forgejo
 forma
@@ -48,12 +62,15 @@ hadolint
 HCL
 HPAs?
 HTTPRoutes?
+IEEE(?:'s)?
 Infracost
 Inkscape
 inodes?
 Instatus
 JMeter
+JFrog
 kagent
+khook
 Kargo
 Karpenter
 Kasten
@@ -62,6 +79,7 @@ Katib
 KEDA
 Kopia
 KServe
+ksk
 kubeadm
 kubeconform
 Kubecost
@@ -72,35 +90,46 @@ Kyverno
 Lenovo
 Linkerd
 LLMOps
+Luhn
 Macie
 Mattermost
 Midjourney
+Migadu(?:'s)?
 mise
 MLflow
 MLOps
 Moto
+Multisite
 mypy
 mysqlnd
 New York
+NIST(?:'s)?
 Omada
 OPcache
 Opengrep
 OPNsense
+openSUSE(?:'s)?
 OUs?
+Palo
 PCI
 phishable
 PHPStan
+Plerion
 polkit
 Promtail
 protectable
 Pulumi
 Pushgateway
 Pyrra
+Qwen
 RCPs?
 [Rr]ebuildable
+[Rr]edrive
 Rekor
 Reloader
 Renovate
+[Rr]eplatform(?:ing)?
+Robusta
 Rootly
 schedulable
 scriptable
@@ -112,6 +141,7 @@ showback
 Sidero
 Sigstore
 SLIs?
+SNIA(?:'s)?
 Spacelift
 sshd
 Stakater
@@ -153,6 +183,7 @@ ZAP
 Zeek
 Zensical
 zizmor
+Zoho(?:'s)?
 Zulip
 OpenTofu
 GitHub
@@ -179,6 +210,7 @@ Claude
 Cloudflare
 Cloudflare Tunnel
 CloudFront(?:'s)?
+containerd(?:'s)?
 External Secrets
 Gateway API
 Git
@@ -197,6 +229,7 @@ Loki
 Longhorn
 Microsoft
 Phase (?:\d|N)
+Predis
 Prometheus
 Prowler
 RDS Proxy
@@ -225,6 +258,7 @@ Wazuh
 yubikey-(?:primary|backup)
 [Ww]orkspace
 parsedmarc
+mailsuite
 Uptime Kuma
 Kuma
 Gatus
@@ -242,3 +276,44 @@ LEDs
 Ventoy
 Secure Boot
 Forecasted
+ntfy
+Sidero Labs
+ROMs
+nftables
+Zero Trust
+Logpush
+keyfile
+netplan
+Packagist
+Gravatar
+EDPB
+Isovalent
+Nygard
+Akismet
+Automattic
+Lindqvist
+Soriano
+Nirmata
+Corefile
+[Dd]escheduler
+PHPUnit
+kOps
+falcoctl
+sysfs
+[Rr]ehost
+Chaosd
+IOChaos
+[Ll]ockdown
+vCluster
+conntrack
+[Ss]calers?
+Uvicorn
+botocore
+[Dd]esync
+CUDA(?:'s)?
+DVC(?:'s)?
+Evidently's
+[Dd]escriptor(?:'s)?
+Radeon
+ROCm(?:'s)?
+SSM(?:'s)?
