@@ -83,7 +83,10 @@ function filter_dir( string $dir ): string {
 function filter_url( string $url ): string {
 	$bucket_url = defined( 'S3_UPLOADS_BUCKET_URL' ) ? (string) constant( 'S3_UPLOADS_BUCKET_URL' ) : '';
 	// Only with the bucket in use: without S3-Uploads the folder stays WordPress's own.
-	return exports_url( $url, '' === bucket() ? '' : $bucket_url );
+	if ( '' === bucket() ) {
+		$bucket_url = '';
+	}
+	return exports_url( $url, $bucket_url );
 }
 
 /**
