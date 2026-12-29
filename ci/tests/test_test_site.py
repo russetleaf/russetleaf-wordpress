@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -75,7 +76,9 @@ def make_handler(site: FakeSite) -> type[BaseHTTPRequestHandler]:
                 )
                 self.reply(200, body.encode(), "application/xml")
             elif url.path.startswith("/rl-ci-media-test/uploads/"):
-                self.reply(site.media_status, b"png", "image/png")
+                # The bucket is private, as Moto's and production's are: unsigned is refused
+                signed = (self.headers.get("Authorization") or "").startswith("AWS4-HMAC-SHA256 ")
+                self.reply(site.media_status if signed else 403, b"png", "image/png")
             else:
                 self.reply(404, b"{}")
 
@@ -197,6 +200,27 @@ class TestPng(unittest.TestCase):
         idat_length = struct.unpack(">I", data[33:37])[0]
         rows = zlib.decompress(data[41 : 41 + idat_length])
         self.assertEqual(len(rows), 10 * (1 + 20 * 3))
+
+
+class TestSigv4(unittest.TestCase):
+    NOW = datetime.datetime(2026, 12, 29, 12, 0, 0, tzinfo=datetime.timezone.utc)
+    URL = "http://localhost:5000/rl-ci-media-test/uploads/2026/12/a.png"
+
+    def test_the_headers_name_the_key_scope_and_signed_headers(self) -> None:
+        headers = test_site.sigv4_headers("GET", self.URL, now=self.NOW)
+        self.assertEqual(headers["x-amz-date"], "20261229T120000Z")
+        self.assertRegex(
+            headers["Authorization"],
+            r"^AWS4-HMAC-SHA256 Credential=testing/20261229/us-east-1/s3/aws4_request, "
+            r"SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$",
+        )
+
+    def test_the_signature_depends_on_the_path(self) -> None:
+        first = test_site.sigv4_headers("GET", self.URL, now=self.NOW)["Authorization"]
+        again = test_site.sigv4_headers("GET", self.URL, now=self.NOW)["Authorization"]
+        other = test_site.sigv4_headers("GET", self.URL.replace("a.png", "b.png"), now=self.NOW)
+        self.assertEqual(first, again)
+        self.assertNotEqual(first, other["Authorization"])
 
 
 class TestRestUrl(unittest.TestCase):

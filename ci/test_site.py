@@ -7,7 +7,9 @@ Run against a WordPress installed from the image, with Moto standing in for S3:
   - the REST API answers, with the wp/v2 namespace;
   - an upload through the REST API, signed in with the test administrator's application
     password, lands in the bucket (listed through Moto's S3 API, which needs no key), and
-    its media URL answers; the attachment is then deleted.
+    its media URL answers to a request signed with AWS Signature Version 4, since the
+    bucket is private like production's (ACLs disabled, no read policy; production serves
+    media through CloudFront's Origin Access Control); the attachment is then deleted.
 
 In kind it runs as the pod site-test (ci/manifests/site-test.yaml, started by
 scripts/test/kind-test.sh); against Compose it runs on the machine:
@@ -28,6 +30,9 @@ from __future__ import annotations
 
 import argparse
 import base64
+import datetime
+import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -41,6 +46,11 @@ import zlib
 from dataclasses import dataclass, field
 
 S3_NAMESPACE = "{http://s3.amazonaws.com/doc/2006-03-01/}"
+# Moto checks no signature, so any key signs; these are the dummy values Moto's own
+# documentation uses, never a real AWS key.
+MOTO_KEY_ID = "testing"
+MOTO_KEY_SECRET = "testing"
+MOTO_REGION = "us-east-1"
 EXIT_FAILED = 1
 EXIT_USAGE = 64
 
@@ -99,6 +109,52 @@ def request(
     except (urllib.error.URLError, OSError) as err:
         reason = getattr(err, "reason", err)
         return Response(0, {}, f"connection failed: {reason}".encode())
+
+
+def sigv4_headers(
+    method: str,
+    url: str,
+    *,
+    key_id: str = MOTO_KEY_ID,
+    key_secret: str = MOTO_KEY_SECRET,
+    region: str = MOTO_REGION,
+    now: datetime.datetime | None = None,
+) -> dict[str, str]:
+    """The headers that sign a request with no body to S3 with Signature Version 4.
+
+    The URL's path is used as given (WordPress's media URLs are already percent-encoded),
+    which is S3's canonical URI; the query string is sorted. Only the standard library is
+    used, so the script still runs in any image with Python.
+    """
+    parts = urllib.parse.urlsplit(url)
+    stamp = (now or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y%m%dT%H%M%SZ")
+    day = stamp[:8]
+    payload_hash = hashlib.sha256(b"").hexdigest()
+    query = "&".join(
+        f"{urllib.parse.quote(k, safe='-_.~')}={urllib.parse.quote(v, safe='-_.~')}"
+        for k, v in sorted(urllib.parse.parse_qsl(parts.query, keep_blank_values=True))
+    )
+    canonical_headers = f"host:{parts.netloc}\nx-amz-content-sha256:{payload_hash}\nx-amz-date:{stamp}\n"
+    signed_headers = "host;x-amz-content-sha256;x-amz-date"
+    canonical_request = "\n".join(
+        [method, parts.path or "/", query, canonical_headers, signed_headers, payload_hash]
+    )
+    scope = f"{day}/{region}/s3/aws4_request"
+    string_to_sign = "\n".join(
+        ["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canonical_request.encode()).hexdigest()]
+    )
+    key = f"AWS4{key_secret}".encode()
+    for part in (day, region, "s3", "aws4_request"):
+        key = hmac.new(key, part.encode(), hashlib.sha256).digest()
+    signature = hmac.new(key, string_to_sign.encode(), hashlib.sha256).hexdigest()
+    return {
+        "x-amz-content-sha256": payload_hash,
+        "x-amz-date": stamp,
+        "Authorization": (
+            f"AWS4-HMAC-SHA256 Credential={key_id}/{scope}, "
+            f"SignedHeaders={signed_headers}, Signature={signature}"
+        ),
+    }
 
 
 def rest_url(base_url: str, route: str, **params: str) -> str:
@@ -193,8 +249,12 @@ def test_upload(
         any(key.endswith(f"{stem}.png") for key in found),
         f"the upload is in the bucket {bucket}: {', '.join(found) or 'no key found'}",
     )
-    media = request("GET", source_url) if source_url else Response(0, {}, b"")
-    results.check(media.status == 200, f"its media URL {source_url} answers 200 (got: {media.status})")
+    media = (
+        request("GET", source_url, headers=sigv4_headers("GET", source_url))
+        if source_url
+        else Response(0, {}, b"")
+    )
+    results.check(media.status == 200, f"its media URL {source_url}, signed, answers 200 (got: {media.status})")
 
     deleted = request(
         "DELETE", rest_url(base_url, f"/wp/v2/media/{attachment_id}", force="true"), auth=(user, password)
