@@ -14,5 +14,6 @@ export const PAGES = [
   { name: 'archive', path: '/?category_name=rl-e2e-notes' },
 ];
 
-// The site under test: the Compose site by default, staging in step 5.6's gate.
-export const BASE_URL = process.env.BASE_URL || 'http://localhost:8080';
+// The site under test: the Compose site by its service name by default (with
+// compose.e2e.yaml's addresses), staging in step 5.6's gate.
+export const BASE_URL = process.env.BASE_URL || 'http://wordpress:8080';

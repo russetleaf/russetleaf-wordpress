@@ -139,12 +139,14 @@ function russetleaf_e2e_post( $fields ) {
  * Lets the browser read the media from Moto's test bucket without signing, as visitors
  * read production's media through its own front: the bucket's ACLs are disabled, so a
  * bucket policy allowing s3:GetObject is the only way. Only where S3_UPLOADS_ENDPOINT
- * names a test endpoint.
+ * is the Compose setup's Moto (host "moto", over plain HTTP) and the bucket is its test
+ * bucket (rl-ci-media-test); anything else is refused before any change.
  */
 function russetleaf_e2e_public_media() {
-	$bucket = (string) getenv( 'S3_UPLOADS_BUCKET' );
-	if ( '' === (string) getenv( 'S3_UPLOADS_ENDPOINT' ) || '' === $bucket ) {
-		WP_CLI::error( 'S3_UPLOADS_ENDPOINT and S3_UPLOADS_BUCKET must name the test bucket' );
+	$bucket   = (string) getenv( 'S3_UPLOADS_BUCKET' );
+	$endpoint = wp_parse_url( (string) getenv( 'S3_UPLOADS_ENDPOINT' ) );
+	if ( ! is_array( $endpoint ) || 'http' !== ( $endpoint['scheme'] ?? '' ) || 'moto' !== ( $endpoint['host'] ?? '' ) || 'rl-ci-media-test' !== $bucket ) {
+		WP_CLI::error( 'S3_UPLOADS_ENDPOINT must be the Compose setup\'s Moto (http://moto:5000) and S3_UPLOADS_BUCKET its test bucket, rl-ci-media-test' );
 	}
 	S3_Uploads\Plugin::get_instance()->s3()->putBucketPolicy(
 		array(

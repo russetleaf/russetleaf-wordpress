@@ -16,15 +16,15 @@
 
 const { chromium } = require('playwright-core');
 
-const BASE_URL = process.env.BASE_URL || 'http://localhost:8080';
+const BASE_URL = process.env.BASE_URL || 'http://wordpress:8080';
 // The same paths as pages.js (an ES module, which this CommonJS file cannot require)
 const PATHS = ['/', '/?name=rl-e2e-newest-post', '/?category_name=rl-e2e-notes'];
 
 // The largest of the three pages' first measured transfer sizes, plus about 25 per cent,
 // rounded up to 10 kB: 124,556 bytes (the newest post, Twenty Twenty-Five with the seed
-// content, measured 2026-12-29 in the pinned image) x 1.25 = 155,695, so 160,000. Measured
-// again, and the figure recorded in the step's spec and the plan's decision log, when step
-// 5.10's theme replaces Twenty Twenty-Five.
+// content, measured 2026-12-29 in the pinned image) x 1.25 = 155,695, so 160,000, as
+// recorded in the plan's decision log (2026-12-29). Measured again, and the new figure
+// recorded there, when step 5.10's theme replaces Twenty Twenty-Five.
 const PAGE_WEIGHT_BYTES = 160000;
 
 module.exports = {

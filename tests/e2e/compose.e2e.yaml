@@ -1,0 +1,15 @@
+# The front-end checks' override of compose.yaml (Phase 1 step 5.11): WordPress writes
+# its own address and the media's into every page, so for the browser in the Playwright
+# container, which joins the Compose network (the step's Approach 5), those addresses
+# are the services' names rather than localhost. scripts/test/front-end-test.sh
+# recreates the wordpress service with this file before loading the seed content; the
+# smoke test keeps compose.yaml's localhost addresses.
+#
+#   docker compose -f compose.yaml -f tests/e2e/compose.e2e.yaml up --wait --detach --no-build wordpress
+
+services:
+  wordpress:
+    environment:
+      WP_HOME: http://wordpress:8080
+      WP_SITEURL: http://wordpress:8080
+      S3_UPLOADS_BUCKET_URL: http://moto:5000/rl-ci-media-test

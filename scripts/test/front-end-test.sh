@@ -6,13 +6,15 @@ set -Eeuo pipefail
 #
 # The front-end quality gates (Phase 1 step 5.11), against the Compose site that
 # compose-smoke-test.sh --keep leaves running:
+#   - recreates the wordpress service with tests/e2e/compose.e2e.yaml, so the addresses
+#     WordPress writes into its pages are the services' names (http://wordpress:8080,
+#     http://moto:5000), which the browser reaches from the Compose network;
 #   - loads the fixed sample content (tests/e2e/seed/seed.php) through WP-CLI;
 #   - installs tests/e2e/'s pinned packages (npm ci) and runs Playwright's visual and
 #     accessibility tests, then Lighthouse CI's budgets, all in the pinned Playwright
-#     image, the environment the baselines were made in (the step's decision 1).
-# The image runs on the host's network, so the browser reaches the site and its media
-# at the addresses WordPress writes into its pages (http://localhost:8080 and
-# http://localhost:5000). Reports go to tests/e2e/reports/.
+#     image on the Compose network (the step's Approach 5), the environment the
+#     baselines were made in (the step's decision 1).
+# Reports go to tests/e2e/reports/.
 #
 # Needs Docker with Compose on the machine it runs on (a workstation or a CI runner);
 # nothing is installed or changed outside Docker and tests/e2e/.
@@ -32,9 +34,15 @@ function init_script() {
   readonly REPO_DIR
   readonly E2E_DIR="${REPO_DIR}/tests/e2e"
   readonly SCRIPT_NAME="${0##*/}"
-  # Moves with @playwright/test in one Renovate group (renovate.json). Step 6.1's mirror,
-  # ghcr.io/russetleaf/playwright, replaces the registry at the same digest once it
-  # exists (the step's decision 2B), so the baselines stay valid.
+  # The network compose.yaml's project (name: russetleaf-wordpress) creates, and the
+  # site's address on it
+  readonly COMPOSE_NETWORK="russetleaf-wordpress_default"
+  readonly SITE_URL="http://wordpress:8080"
+  # Moves with @playwright/test in one Renovate group (renovate.json). PENDING THE
+  # OPERATOR: the step's Approach 8 has CI use step 6.1's mirror,
+  # ghcr.io/russetleaf/playwright, which does not exist yet; whether CI pulls
+  # mcr.microsoft.com at the same digest until then is a decision brief in the step's
+  # spec. Switching changes only the registry name, so the baselines stay valid.
   readonly PLAYWRIGHT_IMAGE="mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199"
 
   # Exit codes (any other non-zero code is that of a failed command)
@@ -127,7 +135,7 @@ EOF
 ########################################
 # Run a command in the pinned Playwright image, in tests/e2e/, as the calling user
 # Globals:
-#   E2E_DIR, PLAYWRIGHT_IMAGE, SUDO_UID, SUDO_GID (read)
+#   E2E_DIR, PLAYWRIGHT_IMAGE, COMPOSE_NETWORK, SITE_URL, SUDO_UID, SUDO_GID (read)
 # Arguments:
 #   $@ (required): The command and its arguments
 # Outputs:
@@ -137,22 +145,43 @@ function in_playwright() {
   # Under sudo, the files written to tests/e2e/ (node_modules, reports, baselines) still
   # belong to the user who ran sudo. --init and --ipc=host as Playwright's Docker page
   # advises for Chromium.
-  docker run --rm --init --ipc=host --network host \
-    --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" -e HOME=/tmp -e CI -e BASE_URL \
-    -v "${E2E_DIR}:/e2e" -w /e2e "${PLAYWRIGHT_IMAGE}" "$@"
+  docker run --rm --init --ipc=host --network "${COMPOSE_NETWORK}" \
+    --user "${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}" -e HOME=/tmp -e CI \
+    -e BASE_URL="${SITE_URL}" -v "${E2E_DIR}:/e2e" -w /e2e "${PLAYWRIGHT_IMAGE}" "$@"
+}
+
+########################################
+# Run docker compose on compose.yaml with the front-end checks' override
+# Globals:
+#   REPO_DIR, E2E_DIR (read)
+# Arguments:
+#   $@ (required): The compose command and its arguments
+########################################
+function compose() {
+  docker compose --project-directory "${REPO_DIR}" -f "${REPO_DIR}/compose.yaml" \
+    -f "${E2E_DIR}/compose.e2e.yaml" "$@"
+}
+
+########################################
+# Recreate the wordpress service with the services' names as its addresses
+# Arguments:
+#   None
+########################################
+function use_network_addresses() {
+  log_step "Giving WordPress its addresses on the Compose network"
+  compose up --wait --detach --no-build wordpress
 }
 
 ########################################
 # Load the fixed sample content into the Compose site
 # Globals:
-#   REPO_DIR, E2E_DIR (read)
+#   E2E_DIR (read)
 # Arguments:
 #   None
 ########################################
 function seed_content() {
   log_step "Loading the sample content"
-  docker compose --project-directory "${REPO_DIR}" -f "${REPO_DIR}/compose.yaml" \
-    exec -T wordpress wp eval-file - <"${E2E_DIR}/seed/seed.php"
+  compose exec -T wordpress wp eval-file - <"${E2E_DIR}/seed/seed.php"
 }
 
 ########################################
@@ -222,6 +251,7 @@ function main() {
   fi
 
   rm -f "${E2E_DIR}/reports/axe-summary.md"
+  use_network_addresses
   if [[ "${seed}" == "true" ]]; then
     seed_content
   fi

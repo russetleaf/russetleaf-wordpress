@@ -106,7 +106,7 @@ pre-commit run --all-files
 
 ## Front-end checks
 
-The front-end quality gates ([step 5.11](https://docs.russetleaf.dev/specs/phase-1/5.11-front-end-quality-gates/)) run in job `image` of the pull-request workflow, after the smoke test, against the same Compose site. `scripts/test/front-end-test.sh` loads fixed sample content (`tests/e2e/seed/seed.php`: four dated posts in the category `rl-e2e-notes`, and two pictures drawn with GD), then runs the Playwright project in `tests/e2e/` in the pinned Playwright image (`PLAYWRIGHT_IMAGE` in the script, by tag and digest):
+The front-end quality gates ([step 5.11](https://docs.russetleaf.dev/specs/phase-1/5.11-front-end-quality-gates/)) run in job `image` of the pull-request workflow, after the smoke test, against the same Compose site. `scripts/test/front-end-test.sh` recreates the `wordpress` service with `tests/e2e/compose.e2e.yaml`, which sets its addresses to the services' names (`http://wordpress:8080`, and `http://moto:5000` for the media), loads fixed sample content (`tests/e2e/seed/seed.php`: four dated posts in the category `rl-e2e-notes`, and two pictures drawn with GD), then runs the Playwright project in `tests/e2e/` in the pinned Playwright image (`PLAYWRIGHT_IMAGE` in the script, by tag and digest) on the Compose network, `russetleaf-wordpress_default`:
 
 | Check | What fails a pull request |
 |---|---|
