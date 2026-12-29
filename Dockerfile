@@ -28,8 +28,12 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ########################################
 # The files downloaded at build time, each checked against its SHA-256 checksum (a
-# mismatch fails the build): PIE 1.6.4 and WP-CLI 3.0.1 (its release's .sha256 file).
-# The RDS CA bundle waits for Phase 3 (step 5.1 question 10A: nothing in Phase 1 uses it).
+# mismatch fails the build): PIE 1.6.4 and WP-CLI 3.0.1 (its release's .sha256 file), and
+# AWS's RDS CA bundle for all commercial Regions (improvement I1-45), from the address in
+# AWS's "Using SSL/TLS to encrypt a connection to a DB instance or cluster" page
+# (https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html), its
+# checksum taken on 2026-12-29 (114 root CA certificates). AWS changes the bundle without
+# a version, so a new bundle fails the build here until the checksum is updated by hand.
 ########################################
 FROM base AS downloads
 
@@ -38,9 +42,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 WORKDIR /downloads
 RUN curl -fsSL -o pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar \
   && curl -fsSL -o wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar \
+  && curl -fsSL -o rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
   && printf '%s  %s\n' \
     16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d pie.phar \
     9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161 wp-cli.phar \
+    90a6f1a7978a1b1b096dca6c57511ca48d3b8cf052f8e704baf358f34ea2f21b rds-global-bundle.pem \
     | sha256sum --check --strict -
 
 ########################################
@@ -146,6 +152,12 @@ COPY www/ /opt/russetleaf/www/
 
 # WP-CLI, for step 5.2's CronJob and Jobs and step 5.6's checks (step 5.2 decision 3)
 COPY --from=downloads --chmod=0755 /downloads/wp-cli.phar /usr/local/bin/wp
+
+# AWS's RDS CA bundle (improvement I1-45), owned by root and readable by all, for a
+# connection straight to an RDS instance on aws.russetleaf.dev (WORDPRESS_DB_SSL_CA names
+# it there); on premises the internal CA stays the default. AWS's page notes that RDS
+# Proxy uses ACM certificates rather than this bundle.
+COPY --from=downloads --chown=0:0 --chmod=0644 /downloads/rds-global-bundle.pem /etc/russetleaf/rds/global-bundle.pem
 
 # Apache: the object-cache drop-in placed now (wp redis enable would write to
 # wp-content at runtime), the sites and settings enabled, the docker-php configuration

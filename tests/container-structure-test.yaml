@@ -52,9 +52,12 @@ fileExistenceTests:
   - name: the file manifest
     path: /opt/russetleaf/manifest/plugins.sha256
     shouldExist: true
-  - name: no RDS CA bundle until Phase 3
+  - name: AWS's RDS CA bundle (I1-45), owned by root and readable by all
     path: /etc/russetleaf/rds/global-bundle.pem
-    shouldExist: false
+    shouldExist: true
+    uid: 0
+    gid: 0
+    permissions: "-rw-r--r--"
   - name: WP-CLI
     path: /usr/local/bin/wp
     shouldExist: true
@@ -101,6 +104,10 @@ fileContentTests:
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
     excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
+  - name: the RDS CA bundle holds AWS's RDS root CAs only
+    path: /etc/russetleaf/rds/global-bundle.pem
+    expectedContents: ["^-----BEGIN CERTIFICATE-----"]
+    excludedContents: ["PRIVATE KEY"]
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
@@ -122,6 +129,13 @@ commandTests:
     command: apache2ctl
     args: ["-t"]
     expectedError: ["Syntax OK"]
+  - name: every certificate in the RDS CA bundle parses and is an Amazon RDS root CA
+    command: php
+    args:
+      - "-r"
+      - "preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', file_get_contents('/etc/russetleaf/rds/global-bundle.pem'), $m); $n = 0; foreach ($m[0] as $pem) { $c = openssl_x509_parse($pem); if (false === $c || ! str_starts_with($c['subject']['CN'] ?? '', 'Amazon RDS ')) { exit(1); } $n++; } echo $n > 0 ? 'ok ' . $n : 'empty';"
+    expectedOutput: ["^ok [1-9][0-9]*$"]
+    exitCode: 0
   - name: WP-CLI runs
     command: wp
     args: ["--version"]
