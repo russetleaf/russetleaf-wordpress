@@ -2,7 +2,8 @@
 The HTTPRoute wordpress (step 5.2, finding 12d): the site's hostnames on the public
 Gateway, in sync wave 1, so Argo CD creates it only after wave 0 is healthy and the
 first-run Job has completed. The namespace must carry the label russetleaf.dev/gateway
-for the Gateway to accept it.
+for the Gateway to accept it. With rollout.enabled (step 6.2), its backends are the
+Services wordpress-stable and wordpress-canary instead of wordpress.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
 {{- if .Values.httpRoute.enabled }}
@@ -27,6 +28,18 @@ spec:
     {{- end }}
   rules:
     - backendRefs:
+        {{- if .Values.rollout.enabled }}
+        # Step 6.2: Argo Rollouts' Gateway API plugin sets these weights at each canary
+        # step; the Application ignores them (ignoreDifferences on
+        # .spec.rules[].backendRefs[].weight, the plugin's quick start).
+        - name: {{ include "russetleaf-wordpress.fullname" . }}-stable
+          port: 80
+          weight: 100
+        - name: {{ include "russetleaf-wordpress.fullname" . }}-canary
+          port: 80
+          weight: 0
+        {{- else }}
         - name: {{ include "russetleaf-wordpress.fullname" . }}
           port: 80
+        {{- end }}
 {{- end }}

@@ -1,0 +1,34 @@
+{{- /*
+The Services wordpress-stable and wordpress-canary (Phase 1 step 6.2; the naming
+standard's <app>-<purpose>): the HTTPRoute's two backends while the Rollout is on. Both
+select every WordPress web pod; Argo Rollouts adds rollouts-pod-template-hash to each
+selector, so each reaches only its own ReplicaSet's pods. Only the site's port: the
+metrics ports stay on the Service wordpress, which the ServiceMonitor reads.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.rollout.enabled }}
+{{- $fullname := include "russetleaf-wordpress.fullname" . }}
+{{- range list "stable" "canary" }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-{{ . }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "russetleaf-wordpress.selectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+{{- end }}
+{{- end }}

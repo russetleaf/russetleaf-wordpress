@@ -1,0 +1,64 @@
+{{- /*
+The Rollout wordpress (Phase 1 step 6.2): canary releases of the Deployment's pod
+template, with the HTTPRoute's weights set by Argo Rollouts' Gateway API plugin.
+PENDING: step 6.2's decision 1 waits on the operator; this is its recommendation A, a
+Rollout that references the Deployment by workloadRef ("Reference an existing Deployment
+using workloadRef field", Argo Rollouts' migrating page), so the pod template stays in
+deployment.yaml and the controller scales the Deployment down as the Rollout's pods
+come up (rollout.scaleDown). An update is a change to the Deployment's pod template.
+Sync wave 1, with the HTTPRoute the plugin changes, after the Deployment (wave 0) is
+healthy, so a first install starts from the Deployment's pods.
+The rotation job must restart this Rollout (.spec.restartAt) rather than the
+Deployment, in the same change that turns it on (spec 6.2, decision 1).
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.rollout.enabled }}
+{{- if not .Values.httpRoute.enabled }}
+{{- fail "rollout.enabled needs httpRoute.enabled: the plugin shifts traffic through the HTTPRoute" }}
+{{- end }}
+{{- $fullname := include "russetleaf-wordpress.fullname" . }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    {{- $channel := .Values.rollout.notifications.slackChannel }}
+    {{- if $channel }}
+    {{- range .Values.rollout.notifications.triggers }}
+    notifications.argoproj.io/subscribe.{{ . }}.slack: {{ $channel | quote }}
+    {{- end }}
+    {{- end }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "russetleaf-wordpress.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: {{ $fullname }}
+    scaleDown: {{ .Values.rollout.scaleDown }}
+  strategy:
+    canary:
+      stableService: {{ $fullname }}-stable
+      canaryService: {{ $fullname }}-canary
+      trafficRouting:
+        plugins:
+          argoproj-labs/gatewayAPI:
+            httpRoute: {{ $fullname }}
+            namespace: {{ .Release.Namespace }}
+      # In the background from the first step; a failed run aborts the Rollout, which
+      # sends all traffic back to the stable pods.
+      analysis:
+        templates:
+          - templateName: {{ $fullname }}-canary
+      steps:
+        {{- toYaml .Values.rollout.steps | nindent 8 }}
+{{- end }}

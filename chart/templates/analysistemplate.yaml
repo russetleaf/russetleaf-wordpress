@@ -1,0 +1,58 @@
+{{- /*
+The AnalysisTemplate wordpress-canary (Phase 1 step 6.2, decision 2, decided A): the
+canary's 5xx share and 95th-percentile latency from the gateway's Envoy, for the Envoy
+cluster of the Service wordpress-canary only. Each query ends in a minimum request
+count ("and on() ... >= minRequests"), so it returns nothing for an idle canary; both
+conditions then fail on len(result) > 0, the measurement is Inconclusive, and the
+Rollout pauses for a person to act rather than passing (Argo Rollouts' analysis page).
+Three failed measurements (failureLimit 2) fail the run and abort the Rollout. Envoy
+creates the 5xx counter only at the first 5xx response, so the error share counts a
+missing 5xx series as zero ("or on() vector(0)") rather than as no result.
+The Envoy cluster's name and its envoy_response_code_class value ("5") are read on the
+cluster after the first canary (spec 6.2, "For the verifier").
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.rollout.enabled }}
+{{- $fullname := include "russetleaf-wordpress.fullname" . }}
+{{- $a := .Values.rollout.analysis }}
+{{- $cluster := printf "%s/%s_%s-canary_80" $a.envoyClusterPrefix .Release.Namespace $fullname }}
+{{- $selector := printf "envoy_cluster_name=%q" $cluster }}
+{{- $enough := printf "and on() sum(increase(envoy_cluster_upstream_rq_xx{%s}[%s])) >= %d" $selector $a.window (int $a.minRequests) }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ $fullname }}-canary
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: web
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  metrics:
+    - name: error-ratio
+      interval: {{ $a.interval }}
+      initialDelay: {{ $a.initialDelay }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: len(result) > 0 && result[0] < {{ $a.maxErrorRatio }}
+      failureCondition: len(result) > 0 && result[0] >= {{ $a.maxErrorRatio }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            (sum(rate(envoy_cluster_upstream_rq_xx{{ "{" }}{{ $selector }},envoy_response_code_class="5"{{ "}" }}[{{ $a.window }}])) or on() vector(0))
+            / sum(rate(envoy_cluster_upstream_rq_xx{{ "{" }}{{ $selector }}{{ "}" }}[{{ $a.window }}]))
+            {{ $enough }}
+    - name: latency-p95-ms
+      interval: {{ $a.interval }}
+      initialDelay: {{ $a.initialDelay }}
+      failureLimit: {{ $a.failureLimit }}
+      successCondition: len(result) > 0 && result[0] < {{ $a.maxP95LatencyMs }}
+      failureCondition: len(result) > 0 && result[0] >= {{ $a.maxP95LatencyMs }}
+      provider:
+        prometheus:
+          address: {{ $a.prometheusAddress }}
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(envoy_cluster_upstream_rq_time_bucket{{ "{" }}{{ $selector }}{{ "}" }}[{{ $a.window }}])))
+            {{ $enough }}
+{{- end }}
