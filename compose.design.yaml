@@ -1,0 +1,87 @@
+# The local design setup for the russetleaf theme (Phase 1 step 5.10), layered on
+# compose.yaml, apart from step 5.1's read-only smoke test: the theme folder mounted
+# writable, the brand files mounted read-only where the image build copies them, and
+# Create Block Theme in the plugins folder. WP_ENVIRONMENT_TYPE is local here, the one
+# environment the lock-site-editor plugin leaves unlocked; compose.yaml sets local too
+# (mod_status answers only there), so the smoke test checks the lock by making its REST
+# writes with WP_ENVIRONMENT_TYPE=production, and this file repeats the value so the
+# design setup stays unlocked whatever compose.yaml sets. Only for a workstation: nothing
+# here is built into the image or deployed. docs/theme-design.md gives the whole
+# procedure.
+#
+#   export RUSSETLEAF_UID="$(id -u)" RUSSETLEAF_GID="$(id -g)"
+#   docker compose -f compose.yaml -f compose.design.yaml up --wait --detach --build
+#   docker compose -f compose.yaml -f compose.design.yaml run --rm install
+#   docker compose -f compose.yaml -f compose.design.yaml exec wordpress wp plugin activate create-block-theme
+#   docker compose -f compose.yaml -f compose.design.yaml --profile install down -v
+#   docker compose -f compose.yaml -f compose.design.yaml run --rm design-cleanup
+#
+# Every credential is compose.yaml's fake, test-only values.
+#
+# This program is licensed under the terms of the GNU General Public License v3.0.
+
+services:
+  # Create Block Theme 2.10.2 (GPL-2.0-or-later), the release step 5.10's spec names,
+  # downloaded into a volume and checked against its SHA-256 checksum (a mismatch stops
+  # the setup), with the official WordPress image the project's image is built from.
+  design-plugins:
+    image: wordpress:7.2.0-php8.5-apache@sha256:3c32072a5633d6bb7ecaa3ed81f55c340c591523ea72622e53a1c8ab9b4f0f07
+    # Root, since a new volume's folder belongs to root; the files stay readable by all.
+    user: "0:0"
+    entrypoint: ["/bin/bash", "-o", "pipefail", "-ec"]
+    command:
+      - |
+        if [[ -f /plugins/create-block-theme/create-block-theme.php ]]; then
+          echo "Create Block Theme is already in the volume"
+          exit 0
+        fi
+        curl -fsSL -o /tmp/create-block-theme.zip https://downloads.wordpress.org/plugin/create-block-theme.2.10.2.zip
+        echo "28585d61ea99a29e729afd67917ca253e8ce36bd857c7656b9db6e659de91317  /tmp/create-block-theme.zip" | sha256sum --check --strict -
+        php -r '$$z = new ZipArchive(); if (true !== $$z->open("/tmp/create-block-theme.zip") || ! $$z->extractTo("/plugins")) { exit(1); }'
+        echo "Create Block Theme 2.10.2 is in the volume"
+    volumes:
+      - design-plugins:/plugins
+
+  wordpress:
+    # The host user, so Create Block Theme's export writes the theme's files as the user
+    # who owns the checkout; Apache runs non-root on 8080 either way.
+    user: "${RUSSETLEAF_UID:?set RUSSETLEAF_UID to the output of id -u}:${RUSSETLEAF_GID:?set RUSSETLEAF_GID to the output of id -g}"
+    depends_on:
+      design-plugins:
+        condition: service_completed_successfully
+    environment:
+      WP_ENVIRONMENT_TYPE: local
+      # Create Block Theme writes the theme's files; the image's default is true.
+      DISALLOW_FILE_MODS: "false"
+    volumes:
+      - ./wp-content/themes/russetleaf:/usr/src/wordpress/wp-content/themes/russetleaf
+      - ./brand/web:/usr/src/wordpress/wp-content/themes/russetleaf/assets/brand:ro
+      - design-plugins:/usr/src/wordpress/wp-content/plugins
+
+  install:
+    user: "${RUSSETLEAF_UID:?set RUSSETLEAF_UID to the output of id -u}:${RUSSETLEAF_GID:?set RUSSETLEAF_GID to the output of id -g}"
+    environment:
+      WP_ENVIRONMENT_TYPE: local
+      DISALLOW_FILE_MODS: "false"
+    volumes:
+      - ./wp-content/themes/russetleaf:/usr/src/wordpress/wp-content/themes/russetleaf
+      - ./brand/web:/usr/src/wordpress/wp-content/themes/russetleaf/assets/brand:ro
+      - design-plugins:/usr/src/wordpress/wp-content/plugins
+
+  # Run with "docker compose ... run --rm design-cleanup" after "down -v": removes the
+  # empty mount point assets/brand/ (and assets/) that Docker creates, owned by root, in
+  # the checkout's theme folder, so no sudo is needed. The same pinned image as
+  # design-plugins, already pulled, which Renovate keeps current; rmdir removes only empty
+  # folders, so it fails rather than delete anything else. No network.
+  design-cleanup:
+    image: wordpress:7.2.0-php8.5-apache@sha256:3c32072a5633d6bb7ecaa3ed81f55c340c591523ea72622e53a1c8ab9b4f0f07
+    profiles: ["cleanup"]
+    user: "0:0"
+    network_mode: none
+    entrypoint: ["rmdir"]
+    command: ["/theme/assets/brand", "/theme/assets"]
+    volumes:
+      - ./wp-content/themes/russetleaf:/theme
+
+volumes:
+  design-plugins:

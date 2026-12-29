@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" width="280" height="64" role="img" aria-labelledby="rl-logo-title">
+  <!--
+    PLACEHOLDER, NOT THE RUSSETLEAF LOGO. Concept 0 of the mark with a wordmark set in the
+    system font, for the operator's first preview (step 5.10, decision 1A). The approved
+    wordmark has its letters converted to outlined paths, so it never depends on a font
+    installed on the visitor's system; this placeholder still uses a text element.
+
+    Copyright Steven Scully. All rights reserved. Not covered by the GPL (ADR 1049).
+  -->
+  <title id="rl-logo-title">RussetLeaf (placeholder logo)</title>
+  <style>.rl-leaf{fill:#9C3F1D}.rl-vein{stroke:#FBF7F2}.rl-word{fill:#9C3F1D}@media (prefers-color-scheme:dark){.rl-leaf,.rl-word{fill:#EE9466}.rl-vein{stroke:#1B1613}}</style>
+  <path class="rl-leaf" d="M32 4C18 14 10 26 12 40c1.5 10.5 9.5 17 20 18 10.5-1 18.5-7.5 20-18C54 26 46 14 32 4z"/>
+  <path class="rl-vein" fill="none" stroke-width="2.5" stroke-linecap="round" d="M32 12v50M32 28l-9-7M32 28l9-7M32 40l-12-8M32 40l12-8M32 51l-9-6M32 51l9-6"/>
+  <text class="rl-word" x="66" y="44" font-family="system-ui, sans-serif" font-size="32" font-weight="600">RussetLeaf</text>
+</svg>

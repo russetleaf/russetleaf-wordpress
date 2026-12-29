@@ -7,12 +7,16 @@ parameters:
         - wp-content/db.php
         - wp-content/mu-plugins/russetleaf-loader.php
         - wp-content/mu-plugins/harden-users
+        - wp-content/mu-plugins/lock-site-editor
         - wp-content/mu-plugins/metrics
+        - wp-content/mu-plugins/privacy-exports
         - wp-content/mu-plugins/s3-endpoint
         - wp-content/mu-plugins/security-headers
+        - wp-content/mu-plugins/site-meta
         - wp-content/mu-plugins/smtp-ses
         - wp-content/mu-plugins/trace-ids
         - wp-content/mu-plugins/xmlrpc-off
+        - wp-content/themes/russetleaf
         - www
     bootstrapFiles:
         - tests/phpstan/bootstrap.php

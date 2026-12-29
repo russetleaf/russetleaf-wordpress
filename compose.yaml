@@ -41,6 +41,8 @@ x-wordpress: &wordpress
     WP_SITEURL: http://localhost:8080
     WP_ENVIRONMENT_TYPE: local
     DISABLE_WP_CRON: "true"
+    # Plain HTTP on localhost; the cluster's default is "true" (step 5.2, X-Forwarded-Proto B).
+    RUSSETLEAF_FORCE_HTTPS: "false"
   volumes:
     - ./tests/compose/secrets:/run/secrets:ro
     - certs:/etc/russetleaf/test-certs:ro

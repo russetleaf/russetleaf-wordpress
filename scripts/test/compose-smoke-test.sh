@@ -11,11 +11,18 @@ set -Eeuo pipefail
 #     another CA signed;
 #   - the object cache is connected, and S3-Uploads and the project's plugins are loaded;
 #   - a signed-in editor reaches the users routes the block editor reads;
+#   - the Site Editor lock (step 5.10): with WP_ENVIRONMENT_TYPE=production, an
+#     administrator's REST writes to templates, template parts, navigation, font families
+#     and global styles answer 403 and a read of global styles 200; in compose.yaml's
+#     local, the same writes succeed, so the 403s come from the lock;
 #   - an upload lands in Moto's bucket with its thumbnails, and deleting it removes them;
 #   - the code cannot be written to, and the file manifest matches the plugins;
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
-#     installer, users and author endpoints, the health check, mod_status (local only)
-#     and the metrics listener;
+#     installer, users and author endpoints, the health and readiness checks (503 before
+#     the install, 200 after, 403 through a proxy that sets X-Forwarded-For, as the
+#     gateway does), mod_status (local only) and the metrics listener;
+#   - Apache's workers run with PHP's memory_limit at 128M, which WordPress cannot raise
+#     (php_admin_value; step 5.2's memory budget relies on it);
 #   - OpenTelemetry is off by default and records spans once turned on.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
@@ -222,6 +229,8 @@ function start_setup() {
     up_args+=(--build)
   fi
   compose "${up_args[@]}"
+  check "$([[ "$(status_of /readyz)" == "503" ]] && echo true || echo false)" \
+    "/readyz answers 503 before WordPress is installed"
   log_step "Installing WordPress"
   compose run --rm install
 }
@@ -255,12 +264,16 @@ function check_plugins() {
   local loaded status
 
   log_step "Plugins and object cache"
-  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : ""));' 2>&1 || true)"
-  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses")" \
+  loaded="$(in_wordpress wp eval 'echo implode(",", array(class_exists("S3_Uploads\\Plugin") ? "s3-uploads" : "", function_exists("RussetLeaf\\Metrics\\output") ? "metrics" : "", function_exists("RussetLeaf\\HardenUsers\\register") ? "harden-users" : "", function_exists("RussetLeaf\\SecurityHeaders\\register") ? "security-headers" : "", function_exists("RussetLeaf\\XmlrpcOff\\register") ? "xmlrpc-off" : "", function_exists("RussetLeaf\\SmtpSes\\register") ? "smtp-ses" : "", function_exists("RussetLeaf\\PrivacyExports\\register") ? "privacy-exports" : "", function_exists("RussetLeaf\\SiteMeta\\register") ? "site-meta" : "", function_exists("RussetLeaf\\LockSiteEditor\\register") ? "lock-site-editor" : ""));' 2>&1 || true)"
+  check "$(contains "${loaded}" "s3-uploads,metrics,harden-users,security-headers,xmlrpc-off,smtp-ses,privacy-exports,site-meta,lock-site-editor")" \
     "S3-Uploads and the project's must-use plugins are loaded (got: ${loaded})"
 
   status="$(in_wordpress wp redis status 2>&1 || true)"
   check "$(contains "${status}" "Status: Connected")" "Redis Object Cache is connected to Valkey"
+
+  status="$(in_wordpress wp option get stylesheet 2>&1 || true)"
+  check "$([[ "${status}" == "russetleaf" ]] && echo true || echo false)" \
+    "the russetleaf theme is active, from WP_DEFAULT_THEME (got: ${status})"
 }
 
 ########################################
@@ -281,6 +294,44 @@ function check_editor_rest() {
   statuses="$(in_wordpress wp eval --user="${editor}" 'foreach (array("/wp/v2/users/me", "/wp/v2/users") as $route) { $request = new WP_REST_Request("GET", $route); if ("/wp/v2/users" === $route) { $request->set_param("who", "authors"); } echo rest_do_request($request)->get_status(), " "; }' 2>&1 || true)"
   check "$([[ "${statuses}" == "200 200 " ]] && echo true || echo false)" \
     "an editor reads /wp/v2/users/me and the author list (got: ${statuses})"
+}
+
+########################################
+# Check the Site Editor lock (lock-site-editor, step 5.10) end to end, through the REST
+# server's dispatch as the administrator rl-ci-admin-test: with
+# WP_ENVIRONMENT_TYPE=production, the writes to templates, template parts, navigation,
+# font families and global styles answer 403 and the read of global styles 200; then, in
+# compose.yaml's local, the same writes answer 201 (200 for the global styles update), so
+# the 403s come from the lock and not from a malformed request. Production runs first,
+# so it finds nothing the local writes created.
+# Arguments:
+#   None
+########################################
+function check_site_editor_lock() {
+  local code statuses
+
+  log_step "The Site Editor lock, for an administrator"
+  # PHP code, expanded by PHP inside the container, not by bash
+  # shellcheck disable=SC2016
+  code='$id = WP_Theme_JSON_Resolver::get_user_global_styles_post_id();
+$requests = array(
+  array("POST", "/wp/v2/templates", array("slug" => "rl-lock-test", "title" => "rl-lock-test", "content" => "")),
+  array("POST", "/wp/v2/template-parts", array("slug" => "rl-lock-test", "title" => "rl-lock-test", "content" => "", "area" => "uncategorized")),
+  array("POST", "/wp/v2/navigation", array("title" => "rl-lock-test", "status" => "publish", "content" => "")),
+  array("POST", "/wp/v2/font-families", array("font_family_settings" => wp_json_encode(array("name" => "RL Lock Test", "slug" => "rl-lock-test", "fontFamily" => "RL Lock Test")))),
+  array("POST", "/wp/v2/global-styles/" . $id, array("styles" => array())),
+  array("GET", "/wp/v2/global-styles/" . $id, array()),
+);
+foreach ($requests as $r) { $request = new WP_REST_Request($r[0], $r[1]); foreach ($r[2] as $key => $value) { $request->set_param($key, $value); } echo rest_do_request($request)->get_status(), " "; }'
+
+  statuses="$(compose exec -T -e WP_ENVIRONMENT_TYPE=production \
+    wordpress wp eval --user=rl-ci-admin-test "${code}" 2>&1 || true)"
+  check "$([[ "${statuses}" == "403 403 403 403 403 200 " ]] && echo true || echo false)" \
+    "in production, the writes to templates, template parts, navigation, font families and global styles answer 403, the read 200 (got: ${statuses})"
+
+  statuses="$(in_wordpress wp eval --user=rl-ci-admin-test "${code}" 2>&1 || true)"
+  check "$([[ "${statuses}" == "201 201 201 201 200 200 " ]] && echo true || echo false)" \
+    "in local, the same writes succeed (got: ${statuses})"
 }
 
 ########################################
@@ -338,10 +389,14 @@ function check_files() {
 #   None
 ########################################
 function check_http() {
-  local headers body
+  local headers body status
 
   log_step "HTTP"
   check "$([[ "$(status_of /healthz)" == "200" ]] && echo true || echo false)" "/healthz answers 200"
+  check "$([[ "$(status_of /readyz)" == "200" ]] && echo true || echo false)" "/readyz answers 200 once installed"
+  status="$(curl -s -o /dev/null -w '%{http_code}' -H 'X-Forwarded-For: 203.0.113.10' "${SITE}/readyz" || true)"
+  check "$([[ "${status}" == "403" ]] && echo true || echo false)" \
+    "/readyz is refused through a proxy that sets X-Forwarded-For, as the gateway does (403)"
 
   headers="$(curl -s -D - -o /dev/null "${SITE}/.well-known/security.txt" || true)"
   body="$(curl -s "${SITE}/.well-known/security.txt" || true)"
@@ -351,6 +406,12 @@ function check_http() {
   headers="$(curl -s -D - -o /dev/null "${SITE}/" || true)"
   check "$(contains "${headers,,}" "content-security-policy-report-only:")" "the home page sends the report-only Content-Security-Policy"
   check "$(contains "${headers,,}" "x-content-type-options: nosniff")" "the home page sends X-Content-Type-Options"
+  body="$(curl -s "${SITE}/" || true)"
+  # The theme's URLs are built from WP_HOME (localhost), so only their paths are matched.
+  check "$(contains "${body}" '/wp-content/themes/russetleaf/assets/brand/rl-share-1200x630.png">')" \
+    "the home page has the Open Graph image from the theme (site-meta)"
+  check "$(contains "${body}" '/wp-content/themes/russetleaf/assets/brand/rl-icon.svg" type="image/svg+xml">')" \
+    "the home page links the SVG icon from the theme (site-meta)"
 
   check "$([[ "$(status_of /xmlrpc.php)" == "403" ]] && echo true || echo false)" "xmlrpc.php is refused (403)"
   check "$([[ "$(status_of /wp-includes/version.php)" == "403" ]] && echo true || echo false)" \
@@ -380,6 +441,12 @@ function check_local_endpoints() {
   metrics="$(in_wordpress php -r 'echo @file_get_contents("http://127.0.0.1:9118/metrics");' 2>&1 || true)"
   check "$(contains "${metrics}" "wordpress_info{")" "the metrics listener serves wordpress_info"
   check "$(contains "${metrics}" "wordpress_cron_overdue_events ")" "the metrics listener serves wordpress_cron_overdue_events"
+  # Read from the Apache worker that answers, so php_admin_value applies, as it does for
+  # the site's requests (the command line's php does not read Apache's settings).
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_bytes 134217728")" \
+    "Apache's workers run with PHP's memory_limit at 128M"
+  check "$(contains "${metrics}" "wordpress_php_memory_limit_changeable 0")" \
+    "WordPress cannot raise memory_limit in Apache's workers (php_admin_value)"
 }
 
 ########################################
@@ -422,6 +489,7 @@ function main() {
   check_database
   check_plugins
   check_editor_rest
+  check_site_editor_lock
   check_media
   check_files
   check_http

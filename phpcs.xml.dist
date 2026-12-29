@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   PHP_CodeSniffer with the WordPress Coding Standards, on the project's own PHP: the
-  must-use plugins, the database drop-in, wp-config.php and the files Apache serves from
+  must-use plugins, the russetleaf theme's PHP, the database drop-in, wp-config.php and the files Apache serves from
   outside WordPress. The third-party plugins Composer installs are not the project's code.
   This program is licensed under the terms of the GNU General Public License v3.0.
 -->
@@ -12,12 +12,16 @@
 	<file>wp-content/db.php</file>
 	<file>wp-content/mu-plugins/russetleaf-loader.php</file>
 	<file>wp-content/mu-plugins/harden-users</file>
+	<file>wp-content/mu-plugins/lock-site-editor</file>
 	<file>wp-content/mu-plugins/metrics</file>
+	<file>wp-content/mu-plugins/privacy-exports</file>
 	<file>wp-content/mu-plugins/s3-endpoint</file>
 	<file>wp-content/mu-plugins/security-headers</file>
+	<file>wp-content/mu-plugins/site-meta</file>
 	<file>wp-content/mu-plugins/smtp-ses</file>
 	<file>wp-content/mu-plugins/trace-ids</file>
 	<file>wp-content/mu-plugins/xmlrpc-off</file>
+	<file>wp-content/themes/russetleaf</file>
 	<file>www</file>
 
 	<arg name="extensions" value="php"/>

@@ -2,9 +2,12 @@
 *
 !composer.json
 !composer.lock
+!brand/web/
 !config/
 !wp-content/
 !www/
 # Installed by Composer in a local checkout; the image installs them from composer.lock
 wp-content/mu-plugins/redis-cache/
 wp-content/mu-plugins/s3-uploads/
+# The brand files' copy point in the theme: the build copies them from brand/web/
+wp-content/themes/russetleaf/assets/brand/

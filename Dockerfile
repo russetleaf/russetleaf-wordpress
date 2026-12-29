@@ -132,8 +132,13 @@ RUN rm -rf wp-content/plugins/akismet wp-content/plugins/hello.php wp-content/th
 COPY --from=vendor /opt/russetleaf/vendor /opt/russetleaf/vendor
 COPY --from=vendor /usr/src/wordpress/wp-content/ wp-content/
 
-# The project's code and settings
+# The project's code and settings, the russetleaf theme among them
 COPY wp-content/ wp-content/
+# The logo, icons and share image (step 5.10), generated in brand/web/ by
+# scripts/brand/generate-icons.sh: copied into the theme, whose templates, patterns and
+# the site-meta plugin refer to these files and never inline the logo, so the GPL theme
+# in Git never contains the reserved logo (ADR 1049).
+COPY brand/web/ wp-content/themes/russetleaf/assets/brand/
 COPY config/wp-config.php wp-config.php
 COPY config/wp-cli.yml /etc/wp-cli/config.yml
 COPY config/php/ ${PHP_INI_DIR}/conf.d/

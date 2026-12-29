@@ -40,6 +40,42 @@ fileExistenceTests:
   - name: the metrics plugin
     path: /usr/src/wordpress/wp-content/mu-plugins/metrics/metrics.php
     shouldExist: true
+  - name: the privacy-exports plugin (step 5.2, decision 8 option A)
+    path: /usr/src/wordpress/wp-content/mu-plugins/privacy-exports/privacy-exports.php
+    shouldExist: true
+  - name: the site-meta plugin (step 5.10)
+    path: /usr/src/wordpress/wp-content/mu-plugins/site-meta/site-meta.php
+    shouldExist: true
+  - name: the lock-site-editor plugin (step 5.10)
+    path: /usr/src/wordpress/wp-content/mu-plugins/lock-site-editor/lock-site-editor.php
+    shouldExist: true
+  - name: the russetleaf theme
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/theme.json
+    shouldExist: true
+  - name: the logo, copied from brand/web/
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-logo.svg
+    shouldExist: true
+  - name: the SVG icon, copied from brand/web/
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-icon.svg
+    shouldExist: true
+  - name: the 32 pixel icon (generated; missing until the logo is approved)
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-icon-32.png
+    shouldExist: true
+  - name: the 180 pixel Apple touch icon (generated)
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-icon-180.png
+    shouldExist: true
+  - name: the 192 pixel icon (generated)
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-icon-192.png
+    shouldExist: true
+  - name: favicon.ico (generated)
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/favicon.ico
+    shouldExist: true
+  - name: the Open Graph share image (generated)
+    path: /usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/rl-share-1200x630.png
+    shouldExist: true
+  - name: the readiness check
+    path: /opt/russetleaf/www/health/readyz.php
+    shouldExist: true
   - name: the vendor folder, outside the web root
     path: /opt/russetleaf/vendor/autoload.php
     shouldExist: true
@@ -97,6 +133,10 @@ fileExistenceTests:
     shouldExist: true
 
 fileContentTests:
+  - name: the site always counts as HTTPS and requires it for the admin pages (step 5.2, X-Forwarded-Proto B)
+    path: /usr/src/wordpress/wp-config.php
+    expectedContents: ["getenv_docker\\( 'RUSSETLEAF_FORCE_HTTPS', 'true' \\)", "define\\( 'FORCE_SSL_ADMIN', true \\)"]
+    excludedContents: ["HTTP_X_FORWARDED_PROTO"]
   - name: Apache listens on 8080 and 9118 only
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
@@ -104,6 +144,18 @@ fileContentTests:
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
+  # PHP's memory_limit, in the two image files that change together with the chart's
+  # memory limit (step 5.2); the Compose smoke test checks what Apache's workers run with.
+  - name: Apache fixes PHP's memory_limit at 128M for its workers (php_admin_value)
+    path: /etc/apache2/conf-available/russetleaf.conf
+    expectedContents: ["(?m)^\\s*php_admin_value memory_limit 128M$"]
+    excludedContents: ["(?m)^\\s*php_value memory_limit"]
+  - name: PHP's settings give the same memory_limit, 128M
+    path: /usr/local/etc/php/conf.d/russetleaf.ini
+    expectedContents: ["(?m)^memory_limit = 128M$"]
+  - name: /readyz answers only requests that came through no proxy (step 5.2)
+    path: /etc/apache2/sites-available/000-default.conf
+    expectedContents: ["(?m)^\\s*Require expr \"-z req\\('X-Forwarded-For'\\) && %\\{REMOTE_ADDR\\} == %\\{CONN_REMOTE_ADDR\\}\"$"]
 
 commandTests:
   - name: runs as UID 10033
@@ -126,10 +178,14 @@ commandTests:
     command: wp
     args: ["--version"]
     expectedOutput: ["^WP-CLI "]
-  - name: only Twenty Twenty-Five (from composer.lock) among the themes, until step 5.10
+  - name: only the russetleaf theme among the themes (step 5.10)
     command: find
     args: ["/usr/src/wordpress/wp-content/themes", "-mindepth", "1", "-maxdepth", "1"]
-    expectedOutput: ["^/usr/src/wordpress/wp-content/themes/twentytwentyfive\\n?$"]
+    expectedOutput: ["^/usr/src/wordpress/wp-content/themes/russetleaf\\n?$"]
+  - name: the logo's SVG markup only in the brand files copied into the theme (ADR 1049)
+    command: sh
+    args: ["-c", "grep -rl '<svg' /usr/src/wordpress/wp-content/themes/russetleaf | grep -v '^/usr/src/wordpress/wp-content/themes/russetleaf/assets/brand/' || echo none"]
+    expectedOutput: ["^none\\n?$"]
   - name: the code owned by root, so the user cannot change it
     command: sh
     args: ["-c", "stat -c '%u:%g' /usr/src/wordpress /usr/src/wordpress/wp-content /opt/russetleaf/www | sort -u; touch /usr/src/wordpress/x 2>&1 || true"]
