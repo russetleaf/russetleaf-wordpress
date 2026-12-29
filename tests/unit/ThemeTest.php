@@ -41,12 +41,21 @@ final class ThemeTest extends TestCase {
 	}
 
 	public function test_the_spec_templates_and_patterns_exist(): void {
-		foreach ( array( 'index', 'home', 'single', 'page', 'archive', '404' ) as $template ) {
+		foreach ( array( 'index', 'home', 'single', 'page', 'archive', '404', 'privacy-policy' ) as $template ) {
 			$this->assertFileExists( self::THEME . '/templates/' . $template . '.html' );
 		}
 		foreach ( array( 'hero', 'post-cards', 'about-project', 'site-logo', 'footer-links' ) as $pattern ) {
 			$this->assertFileExists( self::THEME . '/patterns/' . $pattern . '.php' );
 		}
+	}
+
+	public function test_the_privacy_notice_lives_only_in_the_template(): void {
+		// Step 5.12, decision 6A: no post-content block, so the page's database content
+		// (core's suggested text) is never shown; the privacy address is given.
+		$template = (string) file_get_contents( self::THEME . '/templates/privacy-policy.html' );
+		$this->assertStringNotContainsString( 'wp:post-content', $template );
+		$this->assertStringContainsString( 'mailto:privacy@russetleaf.dev', $template );
+		$this->assertStringNotContainsString( 'gravatar', strtolower( $template ) );
 	}
 
 	public function test_theme_json_uses_light_dark_colors_and_the_system_fonts(): void {

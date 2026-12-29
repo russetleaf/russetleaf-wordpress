@@ -22,12 +22,21 @@ exists before WordPress is installed; a failed install stops the sync before it.
   separate step from the install, so it runs where install.enabled is false (staging,
   step 5.6); the Job is rendered when either is on, and needs the administrator's address
   only for the install.
+- On every sync, when privacy.pageOnSync is true (step 5.12, decision 6A): the privacy
+  page. The page is the one wp_page_for_privacy_policy names (wp_install_defaults()
+  creates a draft "Privacy Policy" page and sets it there), else the page with the slug
+  privacy.slug, else a new one; it is published, titled privacy.title and emptied of
+  content, and set as wp_page_for_privacy_policy, each only when it differs. The notice
+  itself is the theme's privacy-policy.html template, which WordPress uses for that page
+  and which holds no post-content block, so the text lives only in Git; emptying the
+  content keeps core's suggested text out of search results. Its own value, like the
+  theme's, so it runs in staging too, where install.enabled is false.
 - BeforeHookCreation (Argo CD's default, written out): the Job and its log stay until the
   next sync replaces them.
 Outside Argo CD (helm install in kind, step 5.4) it is a plain Job.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
-{{- if or .Values.install.enabled .Values.theme.activateOnSync }}
+{{- if or .Values.install.enabled .Values.theme.activateOnSync .Values.privacy.pageOnSync }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -86,6 +95,31 @@ spec:
                 wp theme activate "${RUSSETLEAF_THEME}"
               fi
               {{- end }}
+              {{- if .Values.privacy.pageOnSync }}
+              # Every sync: the privacy page, each field written only when it differs
+              page_id="$(wp option get wp_page_for_privacy_policy)"
+              if [[ ! "${page_id}" =~ ^[1-9][0-9]*$ ]] || [[ "$(wp post get "${page_id}" --field=post_type 2>/dev/null)" != page ]]; then
+                page_id="$(wp post list --post_type=page --name="${RUSSETLEAF_PRIVACY_SLUG}" --post_status=publish,draft,pending,private,trash --field=ID --posts_per_page=1)"
+              fi
+              if [[ -z "${page_id}" ]]; then
+                page_id="$(wp post create --post_type=page --post_status=publish --post_title="${RUSSETLEAF_PRIVACY_TITLE}" \
+                  --post_name="${RUSSETLEAF_PRIVACY_SLUG}" --comment_status=closed --ping_status=closed --porcelain)"
+                echo "Created the privacy page ${page_id}"
+              fi
+              if [[ "$(wp post get "${page_id}" --field=post_status)" != publish ]]; then
+                wp post update "${page_id}" --post_status=publish
+              fi
+              if [[ "$(wp post get "${page_id}" --field=post_title)" != "${RUSSETLEAF_PRIVACY_TITLE}" ]]; then
+                wp post update "${page_id}" --post_title="${RUSSETLEAF_PRIVACY_TITLE}"
+              fi
+              if [[ -n "$(wp post get "${page_id}" --field=post_content)" ]]; then
+                wp post update "${page_id}" --post_content=""
+              fi
+              if [[ "$(wp option get wp_page_for_privacy_policy)" != "${page_id}" ]]; then
+                wp option update wp_page_for_privacy_policy "${page_id}"
+              fi
+              echo "The privacy page ${page_id} is published and set as the privacy policy page"
+              {{- end }}
           env:
             {{- include "russetleaf-wordpress.env" . | nindent 12 }}
             {{- if .Values.install.enabled }}
@@ -101,6 +135,12 @@ spec:
             {{- if .Values.theme.activateOnSync }}
             - name: RUSSETLEAF_THEME
               value: {{ .Values.theme.active | quote }}
+            {{- end }}
+            {{- if .Values.privacy.pageOnSync }}
+            - name: RUSSETLEAF_PRIVACY_TITLE
+              value: {{ .Values.privacy.title | quote }}
+            - name: RUSSETLEAF_PRIVACY_SLUG
+              value: {{ .Values.privacy.slug | quote }}
             {{- end }}
           resources:
             {{- toYaml .Values.resources.jobs | nindent 12 }}

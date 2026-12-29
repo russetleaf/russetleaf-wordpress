@@ -27,3 +27,49 @@ function getenv_docker( $name, $default_value ) {
 	$value = getenv( $name );
 	return false !== $value ? $value : $default_value;
 }
+
+/**
+ * The parts of WP-CLI's WP_CLI class the must-use plugins call (the erasure-log
+ * command), which neither WordPress's stubs nor PHPStan's WordPress extension declare.
+ */
+class WP_CLI {
+	/**
+	 * Registers a command.
+	 *
+	 * @param string   $name     The command's name.
+	 * @param callable $callable The command.
+	 * @return bool
+	 */
+	public static function add_command( string $name, callable $callable ): bool {
+		unset( $name, $callable );
+		return true;
+	}
+
+	/**
+	 * Prints a line.
+	 *
+	 * @param string $message The line.
+	 */
+	public static function line( string $message = '' ): void {
+		unset( $message );
+	}
+
+	/**
+	 * Prints a success message.
+	 *
+	 * @param string $message The message.
+	 */
+	public static function success( string $message ): void {
+		unset( $message );
+	}
+
+	/**
+	 * Prints an error and stops.
+	 *
+	 * @param string $message The message.
+	 */
+	public static function error( string $message ): never {
+		unset( $message );
+		exit( 1 );
+	}
+}
