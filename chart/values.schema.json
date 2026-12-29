@@ -172,6 +172,33 @@
         "fromName": { "type": "string" }
       }
     },
+    "oidc": {
+      "description": "Admin sign-in through OpenID Connect (step 5.8, ADR 1008).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "issuer": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+        "endpoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["login", "token", "userinfo", "jwks"],
+          "properties": {
+            "login": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "token": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "userinfo": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "jwks": { "type": "string", "pattern": "^https?://[^\\s]+$" }
+          }
+        },
+        "allowedEmails": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^@\\s,]+@[^@\\s,]+\\.[^@\\s,]+$" }
+        },
+        "hostedDomain": { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+        "secretName": { "$ref": "#/definitions/name" }
+      }
+    },
     "privacyExports": {
       "description": "Where personal-data exports are written (spec 5.2, decision 8, pending): bucket-root (8A) or uploads (8B). No default: location is required until decision 8 is answered, so a site's values must set it.",
       "type": "object",

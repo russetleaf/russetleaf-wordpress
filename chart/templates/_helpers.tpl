@@ -157,6 +157,30 @@ The WordPress container's environment: settings as variables, secrets as files (
   value: {{ . | quote }}
 {{- end }}
 {{- end }}
+{{- if .Values.oidc.enabled }}
+{{- $oidc := .Values.oidc }}
+{{- if not $oidc.allowedEmails }}
+{{- fail "oidc.allowedEmails must list at least one address when oidc.enabled is true (an empty list refuses everyone)" }}
+{{- end }}
+- name: WORDPRESS_OIDC_ISSUER
+  value: {{ required "oidc.issuer must be set" $oidc.issuer | quote }}
+- name: WORDPRESS_OIDC_ENDPOINT_LOGIN_URL
+  value: {{ $oidc.endpoints.login | quote }}
+- name: WORDPRESS_OIDC_ENDPOINT_TOKEN_URL
+  value: {{ $oidc.endpoints.token | quote }}
+- name: WORDPRESS_OIDC_ENDPOINT_USERINFO_URL
+  value: {{ $oidc.endpoints.userinfo | quote }}
+- name: WORDPRESS_OIDC_ENDPOINT_JWKS_URL
+  value: {{ $oidc.endpoints.jwks | quote }}
+- name: WORDPRESS_OIDC_CLIENT_ID_FILE
+  value: /run/secrets/wordpress-oidc/client_id
+- name: WORDPRESS_OIDC_CLIENT_SECRET_FILE
+  value: /run/secrets/wordpress-oidc/client_secret
+- name: RL_OIDC_ALLOWED_EMAILS
+  value: {{ $oidc.allowedEmails | join "," | quote }}
+- name: RL_OIDC_HOSTED_DOMAIN
+  value: {{ $oidc.hostedDomain | quote }}
+{{- end }}
 - name: RUSSETLEAF_FORCE_HTTPS
   value: {{ .Values.site.forceHttps | toString | quote }}
 - name: RUSSETLEAF_PRIVACY_EXPORTS
@@ -182,6 +206,11 @@ The WordPress container's environment: settings as variables, secrets as files (
 {{- if .Values.mail.enabled }}
 - name: wordpress-smtp
   mountPath: /run/secrets/wordpress-smtp
+  readOnly: true
+{{- end }}
+{{- if .Values.oidc.enabled }}
+- name: wordpress-oidc
+  mountPath: /run/secrets/wordpress-oidc
   readOnly: true
 {{- end }}
 - name: internal-ca
@@ -240,6 +269,17 @@ The WordPress container's environment: settings as variables, secrets as files (
         path: username
       - key: password
         path: password
+{{- end }}
+{{- if .Values.oidc.enabled }}
+- name: wordpress-oidc
+  secret:
+    secretName: {{ .Values.oidc.secretName }}
+    defaultMode: 0440
+    items:
+      - key: client_id
+        path: client_id
+      - key: client_secret
+        path: client_secret
 {{- end }}
 - name: internal-ca
   configMap:

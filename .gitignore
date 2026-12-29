@@ -23,6 +23,8 @@ node_modules/
 # them from composer.lock)
 /wp-content/mu-plugins/redis-cache/
 /wp-content/mu-plugins/s3-uploads/
+# OpenID Connect Generic Client, installed by Composer (step 5.8)
+/wp-content/plugins/daggerhart-openid-connect-generic/
 # Twenty Twenty-Five, installed by Composer until step 5.10 (not the project's own theme)
 /wp-content/themes/twentytwentyfive/
 # The release workflow's merged VEX document and the build's outputs

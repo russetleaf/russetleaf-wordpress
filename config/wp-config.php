@@ -13,6 +13,7 @@
  *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user
  *   S3_UPLOADS_KEY_FILE, S3_UPLOADS_SECRET_FILE         the media bucket's access key
  *   WORDPRESS_SMTP_USER_FILE, WORDPRESS_SMTP_PASSWORD_FILE  the SES SMTP credentials
+ *   WORDPRESS_OIDC_CLIENT_ID_FILE, WORDPRESS_OIDC_CLIENT_SECRET_FILE  the Google OAuth client
  *   WORDPRESS_DB_SSL_CA                                 the CA bundle MariaDB's certificate is checked with
  *   RUSSETLEAF_FORCE_HTTPS                              "false" only for local plain HTTP (default "true")
  *
@@ -156,6 +157,32 @@ if ( false !== getenv( 'S3_UPLOADS_BUCKET' ) ) {
 	// default public-read; this is the only ACL such a bucket accepts.
 	define( 'S3_UPLOADS_OBJECT_ACL', 'bucket-owner-full-control' );
 	define( 'S3_UPLOADS_AUTOENABLE', true );
+}
+
+// ** Admin sign-in: OpenID Connect Generic Client (step 5.8, ADR 1008) ** //
+// Set only when the chart's oidc.enabled sets WORDPRESS_OIDC_ISSUER. Every setting is a
+// constant, which the plugin uses in place of its stored option and never saves to the
+// database, so the admin screens cannot change it. The client secret is read from its
+// mounted file, never a variable. Who may sign in is the must-use plugin oidc-admins'.
+if ( '' !== (string) getenv( 'WORDPRESS_OIDC_ISSUER' ) ) {
+	define( 'OIDC_CLIENT_ID', getenv_docker( 'WORDPRESS_OIDC_CLIENT_ID', '' ) );
+	define( 'OIDC_CLIENT_SECRET', getenv_docker( 'WORDPRESS_OIDC_CLIENT_SECRET', '' ) );
+	define( 'OIDC_ISSUER', getenv( 'WORDPRESS_OIDC_ISSUER' ) );
+	define( 'OIDC_ENDPOINT_LOGIN_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_LOGIN_URL', '' ) );
+	define( 'OIDC_ENDPOINT_TOKEN_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_TOKEN_URL', '' ) );
+	define( 'OIDC_ENDPOINT_USERINFO_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_USERINFO_URL', '' ) );
+	define( 'OIDC_ENDPOINT_JWKS_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_JWKS_URL', '' ) );
+	define( 'OIDC_CLIENT_SCOPE', 'openid email profile' );
+	define( 'OIDC_ENABLE_PKCE', 1 );
+	// /wp-login.php sends the browser to the provider at once.
+	define( 'OIDC_LOGIN_TYPE', 'auto' );
+	// New accounts only for addresses oidc-admins allows; the administrator the install
+	// Job created is linked by its verified address, and nothing is linked by an
+	// unverified one.
+	define( 'OIDC_CREATE_IF_DOES_NOT_EXIST', 1 );
+	define( 'OIDC_LINK_EXISTING_USERS', 1 );
+	define( 'OIDC_LINK_UNVERIFIED_USERS', 0 );
+	define( 'OIDC_ENFORCE_PRIVACY', 0 );
 }
 
 // ** OpenTelemetry: off unless OTEL_PHP_AUTOLOAD_ENABLED=true (read by the SDK) ** //

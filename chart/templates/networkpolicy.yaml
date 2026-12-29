@@ -11,8 +11,11 @@ complete:
   values do not set. If they ever do, the host entity must be added on 8080 and 9117;
 - egress: MariaDB and Valkey in the release's namespace, DNS through kube-dns (Cilium's
   DNS rule, which toFQDNs needs to learn the names' addresses), S3 and the SES SMTP
-  endpoint by DNS name, and the OpenTelemetry collector when set. Nothing else: no
-  WordPress.org update checks, no outbound HTTP from plugins.
+  endpoint by DNS name, the OpenID Connect endpoints' hostnames on 443 when oidc is on
+  (Google's four: accounts.google.com, oauth2.googleapis.com,
+  openidconnect.googleapis.com, www.googleapis.com; step 5.8), and the OpenTelemetry
+  collector when set. Nothing else: no WordPress.org update checks, no outbound HTTP
+  from plugins.
 The exporter reads mod_status over the pod's loopback, which no policy filters.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
@@ -100,6 +103,20 @@ spec:
       toPorts:
         - ports:
             - port: {{ .Values.mail.port | quote }}
+              protocol: TCP
+    {{- end }}
+    {{- if .Values.oidc.enabled }}
+    {{- $hosts := list }}
+    {{- range $name, $url := .Values.oidc.endpoints }}
+    {{- $hosts = append $hosts (urlParse $url).host }}
+    {{- end }}
+    - toFQDNs:
+        {{- range ($hosts | uniq | sortAlpha) }}
+        - matchName: {{ . | quote }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - port: "443"
               protocol: TCP
     {{- end }}
     {{- if $np.otlp.namespace }}

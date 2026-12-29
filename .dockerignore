@@ -8,3 +8,4 @@
 # Installed by Composer in a local checkout; the image installs them from composer.lock
 wp-content/mu-plugins/redis-cache/
 wp-content/mu-plugins/s3-uploads/
+wp-content/plugins/daggerhart-openid-connect-generic/

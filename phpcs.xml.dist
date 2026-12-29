@@ -13,6 +13,7 @@
 	<file>wp-content/mu-plugins/russetleaf-loader.php</file>
 	<file>wp-content/mu-plugins/harden-users</file>
 	<file>wp-content/mu-plugins/metrics</file>
+	<file>wp-content/mu-plugins/oidc-admins</file>
 	<file>wp-content/mu-plugins/privacy-exports</file>
 	<file>wp-content/mu-plugins/s3-endpoint</file>
 	<file>wp-content/mu-plugins/security-headers</file>

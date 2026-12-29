@@ -33,12 +33,12 @@ tests:
             - port: "9117"
               protocol: TCP
 
-  - it: allows egress to DNS with Cilium's DNS rule, MariaDB, Valkey, S3 and SES only
+  - it: allows egress to DNS with Cilium's DNS rule, MariaDB, Valkey, S3, SES and Google's sign-in endpoints only
     template: templates/networkpolicy.yaml
     asserts:
       - lengthEqual:
           path: spec.egress
-          count: 5
+          count: 6
       - equal:
           path: spec.egress[0].toPorts[0].rules.dns[0].matchPattern
           value: "*"
@@ -57,6 +57,27 @@ tests:
       - equal:
           path: spec.egress[4].toPorts[0].ports[0].port
           value: "587"
+      - equal:
+          path: spec.egress[5].toFQDNs
+          value:
+            - matchName: accounts.google.com
+            - matchName: oauth2.googleapis.com
+            - matchName: openidconnect.googleapis.com
+            - matchName: www.googleapis.com
+      - equal:
+          path: spec.egress[5].toPorts[0].ports
+          value:
+            - port: "443"
+              protocol: TCP
+
+  - it: allows no sign-in endpoints when oidc is off (step 5.8)
+    template: templates/networkpolicy.yaml
+    set:
+      oidc.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 5
 
   - it: adds the OTLP collector when it is set
     template: templates/networkpolicy.yaml
@@ -67,7 +88,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.egress
-          count: 6
+          count: 7
 
   - it: runs WP-Cron every 5 minutes, one run at a time
     template: templates/cronjob.yaml
