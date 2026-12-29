@@ -28,19 +28,29 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 ########################################
 # The files downloaded at build time, each checked against its SHA-256 checksum (a
-# mismatch fails the build): PIE 1.6.4 and WP-CLI 3.0.1 (its release's .sha256 file).
+# mismatch fails the build): PIE and WP-CLI (its release's .sha256 file).
 # The RDS CA bundle waits for Phase 3 (step 5.1 question 10A: nothing in Phase 1 uses it).
+#
+# Renovate's custom managers in renovate.json read the ARG lines below, so keep their
+# names and order: PIE's version and checksum update together in one pull request;
+# WP-CLI's version updates by pull request, and its checksum is changed by hand in that
+# pull request, from the new release's .sha256 file (renovate.json says why).
 ########################################
 FROM base AS downloads
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
+ARG PIE_VERSION=1.6.4
+ARG PIE_SHA256=16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d
+# The release tag, with its "v"; the file name has the version without it
+ARG WP_CLI_VERSION=v3.0.1
+ARG WP_CLI_SHA256=9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161
+
 WORKDIR /downloads
-RUN curl -fsSL -o pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar \
-  && curl -fsSL -o wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar \
-  && printf '%s  %s\n' \
-    16e87b4e3870dc3045690afaf0b6833dab4af23b418cebd121aedb96ffe1946d pie.phar \
-    9fa301a5a49818abc77f5a0c70656978487cefc53150c1abc3ac2562d733a161 wp-cli.phar \
+RUN curl -fsSL -o pie.phar "https://github.com/php/pie/releases/download/${PIE_VERSION}/pie.phar" \
+  && curl -fsSL -o wp-cli.phar \
+    "https://github.com/wp-cli/wp-cli/releases/download/${WP_CLI_VERSION}/wp-cli-${WP_CLI_VERSION#v}.phar" \
+  && printf '%s  %s\n' "${PIE_SHA256}" pie.phar "${WP_CLI_SHA256}" wp-cli.phar \
     | sha256sum --check --strict -
 
 ########################################
