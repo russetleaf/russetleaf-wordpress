@@ -4,7 +4,8 @@
 // with an approved comment set no cookie beyond Cloudflare's strictly necessary ones,
 // write nothing to local or session storage or IndexedDB, and request nothing outside
 // the environment's own hosts (privacy.js). Deliberate failures prove the check catches
-// a script that sets a cookie, writes storage or loads from another host.
+// a script that sets a cookie, writes storage or loads from another host. The privacy
+// notice must be linked from each page's footer and from the comment form.
 //
 // The check reads no pixels, so it runs in one project only (1280 pixels wide, light).
 //
@@ -39,6 +40,32 @@ for (const { name, path } of PRIVACY_PAGES) {
     expect(await findings(page, urls), `privacy findings on ${path}`).toEqual([]);
   });
 }
+
+// The privacy notice's link (the spec's acceptance criterion): in the footer of every
+// page checked, and under the comment form. WordPress's get_the_privacy_policy_link()
+// prints it with the class privacy-policy-link once the privacy page is published and set.
+for (const { name, path } of PRIVACY_PAGES) {
+  test(`${name} links the privacy notice from its footer`, async ({ page, request }) => {
+    await page.goto(path);
+    const link = page.locator('footer a.privacy-policy-link');
+    await expect(link, 'one privacy link in the footer').toHaveCount(1);
+    const href = await link.getAttribute('href');
+    expect(href, 'the link has an address').toBeTruthy();
+    const notice = await request.get(href);
+    expect(notice.status(), `${href} answers 200`).toBe(200);
+    expect(await notice.text(), 'the page is the privacy notice').toContain('privacy@russetleaf.dev');
+  });
+}
+
+test('the comment form links the privacy notice', async ({ page }) => {
+  await page.goto('/?name=rl-e2e-first-post');
+  const form = page.locator('.comment-respond');
+  await expect(form, 'the commented post has a comment form').toBeVisible();
+  const link = form.locator('a.privacy-policy-link');
+  await expect(link, 'one privacy link under the comment form').toHaveCount(1);
+  const footerHref = await page.locator('footer a.privacy-policy-link').getAttribute('href');
+  await expect(link, 'the same page as the footer link').toHaveAttribute('href', footerHref ?? '');
+});
 
 test.describe('the check fails', () => {
   test.beforeEach(async ({ page }) => {

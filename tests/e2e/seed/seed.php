@@ -7,14 +7,15 @@
  *
  * It deletes every post, page, attachment and comment, then creates the same content on
  * every run: four posts with fixed dates in the category "Notes"
- * (rl-e2e-notes), the oldest (rl-e2e-first-post) with an approved comment for step
- * 5.12's privacy check, the newest (rl-e2e-newest-post) with a featured image and an image in
- * its text, both drawn here with GD, so a screenshot changes only when the theme does
+ * (rl-e2e-notes), the oldest (rl-e2e-first-post) open for comments and with an approved
+ * comment for step 5.12's privacy check, the newest (rl-e2e-newest-post) with a featured
+ * image and an image in its text, both drawn here with GD, so a screenshot changes only when the theme does
  * and no image file is kept in the repo. It also lets the browser read Moto's test
  * bucket without signing (a bucket policy). It refuses to run unless
  * WP_ENVIRONMENT_TYPE is "local", as only the Compose site sets it.
  *
- * No page is created: Twenty Twenty-Five's header then lists pages through the Page List
+ * No page is created, except the privacy page under the project's own theme (step 5.12):
+ * Twenty Twenty-Five's header then lists pages through the Page List
  * block nested in the Navigation block's list (<ul> inside <ul>), which axe-core reports
  * as a serious "list" violation, a fault of the bundled theme that step 5.10's theme
  * replaces; the step 5.10 theme's navigation is checked by the same test.
@@ -213,8 +214,16 @@ foreach ( $russetleaf_older as $russetleaf_fields ) {
 	);
 }
 
-// An approved comment on the oldest post, for step 5.12's privacy check (privacy.spec.js),
-// on a post the screenshots do not show, so the baselines stay as they are.
+// Step 5.12's privacy check (privacy.spec.js): the oldest post open for comments (so its
+// comment form, with the privacy link, is drawn) and with an approved comment. The post's
+// own page is not a screenshot; the home page and the archive list it by title, text and
+// date only (no comment count, as their baselines show), so the baselines stay as they are.
+wp_update_post(
+	array(
+		'ID'             => $russetleaf_ids['rl-e2e-first-post'],
+		'comment_status' => 'open',
+	)
+);
 $russetleaf_comment = wp_insert_comment(
 	array(
 		'comment_post_ID'      => $russetleaf_ids['rl-e2e-first-post'],
@@ -229,6 +238,24 @@ $russetleaf_comment = wp_insert_comment(
 );
 if ( ! $russetleaf_comment ) {
 	WP_CLI::error( 'the approved comment for the privacy check was not created' );
+}
+
+// The privacy page, as the chart's install Job sets it in production and staging (step
+// 5.12, decision 6A): published, titled "Privacy notice" and set as
+// wp_page_for_privacy_policy, so the footer and the comment form carry its link. Only
+// with the project's theme: under Twenty Twenty-Five a page joins the header's page list,
+// which axe-core reports (see above).
+if ( 'russetleaf' === get_stylesheet() ) {
+	$russetleaf_privacy = russetleaf_e2e_post(
+		array(
+			'post_type'    => 'page',
+			'post_name'    => 'privacy-policy',
+			'post_title'   => 'Privacy notice',
+			'post_date'    => '2026-01-01 09:00:00',
+			'post_content' => '',
+		)
+	);
+	update_option( 'wp_page_for_privacy_policy', $russetleaf_privacy );
 }
 
 $russetleaf_newest = russetleaf_e2e_post(
