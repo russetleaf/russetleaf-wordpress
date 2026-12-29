@@ -4,7 +4,7 @@
 # as OpenVEX statements). Each entry names the finding, the paths it is limited to, the
 # reason (statement) and expired_at, after which it fails again. Trivy reads this file
 # only when it is given with --ignorefile (its YAML ignore file is experimental), so
-# every trivy command that should honour it passes --ignorefile .trivyignore.yaml.
+# every trivy command that should honor it passes --ignorefile .trivyignore.yaml.
 # Format: https://trivy.dev/docs/dev/configuration/filtering/#trivyignoreyaml
 
 misconfigurations:

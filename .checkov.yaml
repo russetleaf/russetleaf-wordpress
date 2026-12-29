@@ -12,6 +12,9 @@ skip-check:
   - CKV_K8S_11
   # Asks for a Kubernetes NetworkPolicy; the chart's pods have a CiliumNetworkPolicy
   # (chart/templates/networkpolicy.yaml), which Checkov does not read.
+  # PENDING the operator: this skip covers the whole repository, not only the chart's three
+  # pods, so it is row W1 of the statement of applicability (russetleaf-docs,
+  # docs/security/controls-matrix.md), to be accepted as it is or narrowed to those resources.
   - CKV2_K8S_6
 skip-path:
   # Installed by composer install in a checkout; third-party code, not the image's build
