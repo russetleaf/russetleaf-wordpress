@@ -23,6 +23,7 @@ foreach (
 		's3-endpoint/s3-endpoint.php',
 		'security-headers/security-headers.php',
 		'smtp-ses/smtp-ses.php',
+		'summary-queue/summary-queue.php',
 		'trace-ids/trace-ids.php',
 		'xmlrpc-off/xmlrpc-off.php',
 		// Third-party, from composer.lock.

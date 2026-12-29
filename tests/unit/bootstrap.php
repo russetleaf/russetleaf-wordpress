@@ -55,6 +55,19 @@ function wp_parse_url( $url, $component = -1 ) {
 }
 
 /**
+ * WordPress's wp_json_encode(), which wraps json_encode().
+ *
+ * @param mixed $value The value.
+ * @param int   $flags The flags.
+ * @param int   $depth The depth.
+ * @return string|false
+ */
+function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- this is the stub of the alternative.
+	return json_encode( $value, $flags, $depth );
+}
+
+/**
  * Returns the text untranslated.
  *
  * @param string $text   The text.
@@ -151,5 +164,6 @@ require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/security-headers/security-headers.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/smtp-ses/smtp-ses.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/summary-queue/summary-queue.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/trace-ids/trace-ids.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/xmlrpc-off/xmlrpc-off.php';
