@@ -133,7 +133,9 @@ commandTests:
     command: php
     args:
       - "-r"
-      - "preg_match_all('/-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----/s', file_get_contents('/etc/russetleaf/rds/global-bundle.pem'), $m); $n = 0; foreach ($m[0] as $pem) { $c = openssl_x509_parse($pem); if (false === $c || ! str_starts_with($c['subject']['CN'] ?? '', 'Amazon RDS ')) { exit(1); } $n++; } echo $n > 0 ? 'ok ' . $n : 'empty';"
+      # No "$" anywhere: container-structure-test expands $NAME in arguments, so PHP variables
+      # would arrive empty; the closures read their argument with func_get_arg(0) instead.
+      - "echo (function () { return [] === func_get_arg(0) || in_array(false, func_get_arg(0), true) ? 'bad' : 'ok ' . count(func_get_arg(0)); })(array_map(function () { return str_starts_with(openssl_x509_parse(func_get_arg(0) . PHP_EOL . '-----END CERTIFICATE-----')['subject']['CN'] ?? '', 'Amazon RDS '); }, array_values(array_filter(array_map('trim', explode('-----END CERTIFICATE-----', file_get_contents('/etc/russetleaf/rds/global-bundle.pem')))))));"
     expectedOutput: ["^ok [1-9][0-9]*$"]
     exitCode: 0
   - name: WP-CLI runs
