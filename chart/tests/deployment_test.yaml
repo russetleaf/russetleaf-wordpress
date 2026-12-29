@@ -145,24 +145,9 @@ tests:
             name: RUSSETLEAF_FORCE_HTTPS
             value: "false"
 
-  - it: passes the site's personal-data exports location to the image (decision 8)
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: RUSSETLEAF_PRIVACY_EXPORTS
-            value: bucket-root
-
-  - it: refuses to render without a personal-data exports location, while decision 8 is pending
+  - it: has no personal-data exports setting, since the image's plugin always keeps them at the bucket's root (decision 8A)
     set:
-      privacyExports.location: null
-    asserts:
-      - failedTemplate:
-          errorPattern: location
-
-  - it: refuses a location other than bucket-root or uploads
-    set:
-      privacyExports.location: root
+      privacyExports.location: uploads
     asserts:
       - failedTemplate: {}
 

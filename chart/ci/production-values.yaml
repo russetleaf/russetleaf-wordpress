@@ -12,10 +12,6 @@ install:
 media:
   bucket: rl-ci-media-test
   bucketUrl: https://media.example.com
-# A value for the checks only, since the chart has none while decision 8 is pending; the
-# on-premises overlay sets the operator's answer.
-privacyExports:
-  location: bucket-root
 exporter:
   image:
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

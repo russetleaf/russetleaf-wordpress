@@ -40,7 +40,7 @@ fileExistenceTests:
   - name: the metrics plugin
     path: /usr/src/wordpress/wp-content/mu-plugins/metrics/metrics.php
     shouldExist: true
-  - name: the privacy-exports plugin (step 5.2, decision 8 option A)
+  - name: the privacy-exports plugin (step 5.2, decision 8A)
     path: /usr/src/wordpress/wp-content/mu-plugins/privacy-exports/privacy-exports.php
     shouldExist: true
   - name: the readiness check
