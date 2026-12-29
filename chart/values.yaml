@@ -23,7 +23,7 @@ site:
   # WordPress's environment type (wp_get_environment_type()).
   environmentType: production
   # Whether WordPress always counts the site as HTTPS and requires it for the admin pages
-  # (RUSSETLEAF_FORCE_HTTPS; step 5.2's decision 9, option B). True wherever visitors arrive
+  # (RUSSETLEAF_FORCE_HTTPS; step 5.2's decision on X-Forwarded-Proto, option B). True wherever visitors arrive
   # through Cloudflare; false only where the site is served over plain HTTP, as in the kind
   # test, since WordPress then rewrites media addresses to https.
   forceHttps: true
@@ -103,15 +103,9 @@ mail:
   from: ""
   fromName: ""
 
-# Where personal-data exports are written (spec decision 8, finding 12c). location has
-# no default: decision 8 is PENDING, so the chart refuses to render until a site's
-# values set it (values.schema.json requires it), and the must-use plugin
-# privacy-exports writes no export without it.
-#   bucket-root  (8A) the plugin moves them to <bucket>/wp-personal-data-exports/,
-#                outside the uploads/ prefix, which the media distribution cannot read
-#   uploads      (8B) WordPress's default, <bucket>/uploads/wp-personal-data-exports/,
-#                which relies on a Deny in the bucket policy instead
-privacyExports: {}
+# No value for personal-data exports: the image's must-use plugin privacy-exports always
+# writes them at the media bucket's root, <bucket>/wp-personal-data-exports/, outside the
+# uploads/ prefix the media distribution may read (spec 5.2, decision 8A, finding 12c).
 
 replicaCount: 2
 
