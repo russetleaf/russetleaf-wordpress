@@ -2,5 +2,37 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>russetleaf/russetleaf-docs//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "description": "PIE's version and the SHA-256 checksum of its pie.phar in the Dockerfile's downloads stage (I1-48): the github-release-attachments datasource finds the pinned file in the current release by its checksum and hashes the same file in the new one, so both values change in one pull request",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "ARG PIE_VERSION=(?<currentValue>\\S+)\\nARG PIE_SHA256=(?<currentDigest>[a-f0-9]{64})\\n"
+      ],
+      "depNameTemplate": "php/pie",
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "description": "WP-CLI's version (the release tag) in the Dockerfile's downloads stage (I1-48), without its checksum: WP-CLI's .sha256 asset holds the checksum without a file name, so the github-release-attachments datasource would hash the new release's .sha256 file instead of the .phar and write a wrong checksum; WP_CLI_SHA256 is changed by hand in the pull request, and the build's sha256sum check fails until it is",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": [
+        "ARG WP_CLI_VERSION=(?<currentValue>\\S+)\\n"
+      ],
+      "depNameTemplate": "wp-cli/wp-cli",
+      "datasourceTemplate": "github-releases"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "The WP-CLI pull request says what to change by hand",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["wp-cli/wp-cli"],
+      "prBodyNotes": [
+        "WP-CLI's checksum is not updated by Renovate: set `WP_CLI_SHA256` in the Dockerfile to the contents of the new release's `wp-cli-<version>.phar.sha256` asset, checked against the SHA-256 of the downloaded `wp-cli-<version>.phar`. The image build fails its checksum check until it matches."
+      ]
+    }
   ]
 }

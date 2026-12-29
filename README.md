@@ -12,7 +12,7 @@ The project's documentation, plans and architecture decisions are published at [
 - **Read-only:** served from `/usr/src/wordpress`, the official image's "Static image / updates-via-redeploy" pattern, with a read-only root filesystem; only `/tmp`, `/run/apache2`, `/var/lock/apache2` and `/var/lib/php/sessions` need to be writable (`emptyDir`s in the chart). Uploads go straight to S3, so there is no uploads folder.
 - **Non-root:** UID and GID 10033 (`wordpress`), Apache on port **8080**, the metrics listener on **9118**.
 - **Lean:** no compiler, `curl`, `wget`, `apt` or `dpkg`; the package database stays for Trivy and Syft.
-- **Checked:** every downloaded file against its SHA-256 checksum; the files under the plugins folders listed with their checksums in `/opt/russetleaf/manifest/plugins.sha256`, which step 5.6 compares against.
+- **Checked:** every downloaded file against its SHA-256 checksum, both set as `ARG`s in the Dockerfile's `downloads` stage, where Renovate's custom managers (`renovate.json`) update the version and checksum of PIE together, and the version of WP-CLI alone, since its release's `.sha256` file names no file and Renovate would hash the wrong asset (the pull request says to change `WP_CLI_SHA256` by hand, and the build fails until it is); the files under the plugins folders listed with their checksums in `/opt/russetleaf/manifest/plugins.sha256`, which step 5.6 compares against.
 
 What is in it:
 
