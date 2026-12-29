@@ -53,4 +53,21 @@ final class PrivacyExportsTest extends TestCase {
 		$this->assertSame( $local, PrivacyExports\filter_dir( $local ) );
 		$this->assertSame( 'http://localhost/x/', PrivacyExports\filter_url( 'http://localhost/x/' ) );
 	}
+
+	public function test_the_bucket_url_is_the_configured_one_when_set(): void {
+		$this->assertSame( 'https://media.example.com', PrivacyExports\bucket_url( 'rl-ci-media-test', 'https://media.example.com' ) );
+		$this->assertSame( '', PrivacyExports\bucket_url( '', 'https://media.example.com' ) );
+	}
+
+	public function test_without_a_bucket_url_the_export_url_follows_the_moved_folder(): void {
+		// S3-Uploads on, S3_UPLOADS_BUCKET_URL not set: S3-Uploads' default URL for the bucket.
+		$bucket_url = PrivacyExports\bucket_url( 'rl-ci-media-test', '' );
+		$this->assertSame( 'https://rl-ci-media-test.s3.amazonaws.com', $bucket_url );
+		$this->assertSame(
+			'https://rl-ci-media-test.s3.amazonaws.com/wp-personal-data-exports/',
+			PrivacyExports\exports_url( 'https://rl-ci-media-test.s3.amazonaws.com/uploads/wp-personal-data-exports/', $bucket_url )
+		);
+		$this->assertSame( 'https://rl-ci-media-test.s3.amazonaws.com/site', PrivacyExports\bucket_url( 'rl-ci-media-test/site', '' ) );
+		$this->assertSame( 's3://rl-ci-media-test/site/wp-personal-data-exports/', PrivacyExports\exports_dir( self::DEFAULT_DIR, 'rl-ci-media-test/site' ) );
+	}
 }

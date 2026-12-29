@@ -65,6 +65,19 @@ function bucket(): string {
 }
 
 /**
+ * The bucket's own URL when S3_UPLOADS_BUCKET_URL is not set, in S3-Uploads' default form
+ * (Plugin::get_s3_url(): "https://<bucket>.s3.amazonaws.com<path>"), so the export URL
+ * still points at the folder exports_dir() writes to.
+ *
+ * @param string $bucket S3-Uploads' bucket, possibly with a path after the name.
+ * @return string
+ */
+function default_bucket_url( string $bucket ): string {
+	$name = (string) strtok( $bucket, '/' );
+	return 'https://' . $name . '.s3.amazonaws.com' . substr( $bucket, strlen( $name ) );
+}
+
+/**
  * The wp_privacy_exports_dir filter.
  *
  * @param string $dir WordPress's folder.
@@ -81,12 +94,25 @@ function filter_dir( string $dir ): string {
  * @return string
  */
 function filter_url( string $url ): string {
-	$bucket_url = '';
-	// Only with the bucket in use: without S3-Uploads the folder stays WordPress's own.
-	if ( '' !== bucket() && defined( 'S3_UPLOADS_BUCKET_URL' ) ) {
-		$bucket_url = (string) constant( 'S3_UPLOADS_BUCKET_URL' );
+	return exports_url( $url, bucket_url( bucket(), defined( 'S3_UPLOADS_BUCKET_URL' ) ? (string) constant( 'S3_UPLOADS_BUCKET_URL' ) : '' ) );
+}
+
+/**
+ * The media URL the export URL is built on: empty without S3-Uploads (the folder stays
+ * WordPress's own), S3_UPLOADS_BUCKET_URL when set, else the bucket's default URL.
+ *
+ * @param string $bucket     S3-Uploads' bucket, or an empty string when it is off.
+ * @param string $configured S3_UPLOADS_BUCKET_URL, or an empty string when it is not set.
+ * @return string
+ */
+function bucket_url( string $bucket, string $configured ): string {
+	if ( '' === $bucket ) {
+		return '';
 	}
-	return exports_url( $url, $bucket_url );
+	if ( '' !== $configured ) {
+		return $configured;
+	}
+	return default_bucket_url( $bucket );
 }
 
 /**
