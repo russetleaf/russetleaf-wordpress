@@ -1,0 +1,26 @@
+# This program is licensed under the terms of the GNU General Public License v3.0.
+#
+# Trivy's accepted secret and misconfiguration findings only (vulnerabilities go in .vex/
+# as OpenVEX statements). Each entry names the finding, the paths it is limited to, the
+# reason (statement) and expired_at, after which it fails again. Trivy reads this file
+# only when it is given with --ignorefile (its YAML ignore file is experimental), so
+# every trivy command that should honour it passes --ignorefile .trivyignore.yaml.
+# Format: https://trivy.dev/docs/dev/configuration/filtering/#trivyignoreyaml
+
+misconfigurations:
+  # CPU limits, a controlled deviation (step 5.2 spec, decision 10B, 2026-12-29).
+  # Requirement: WordPress, its exporter sidecar, the cron CronJob and the first-run Job
+  # must not be throttled while the node has idle CPU, since throttling slows page loads
+  # (ADR 1026: limits throttle "WordPress and other latency-sensitive workloads
+  # unnecessarily, even on idle nodes"); a CPU limit cannot meet it. Scope: the four
+  # containers of the rendered chart only (rendered/production.yaml). Controls: every
+  # container sets CPU and memory requests and a memory limit (values.schema.json and
+  # helm-unittest, and Kyverno once step 6.1 enforces it); Talos's system and kubelet
+  # reservations on every node; step 4.4's etcd health alerts; and this expiry, which
+  # brings the entry back each year for review against ADR 1026's "when to revisit"
+  # triggers. The same reason as .checkov.yaml's CKV_K8S_11.
+  - id: KSV-0011
+    paths:
+      - "rendered/production.yaml"
+    expired_at: 2027-12-29
+    statement: No CPU limits by design (ADR 1026); the rendered chart only; step 5.2 decision 10B.

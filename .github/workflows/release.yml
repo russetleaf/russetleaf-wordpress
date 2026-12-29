@@ -2,9 +2,18 @@
 # image and the chart, signed and attested, built by the reusable workflow build.yml so
 # that every signature's identity is build.yml at refs/heads/main. A pull request labeled
 # release:minor or release:major raises that part of the version; otherwise the patch.
-# Only this job holds the write permissions (packages, attestations, the tag), and
+# Only the release job holds the write permissions (packages, attestations, the tag), and
 # build.yml gives them only to its short publish jobs, never to the jobs that run the
 # repository's code.
+#
+# Then the promote job (Phase 1 step 5.3) opens a pull request on russetleaf-gitops that
+# moves russetleaf.dev to the new image and chart. It runs only once every build.yml job
+# has succeeded (the release job is the whole reusable workflow), verifies both
+# signatures again, and acts as the GitHub App russetleaf-promotion, whose private key is
+# the secret PROMOTION_APP_PRIVATE_KEY of the environment `release` (limited to main;
+# deployment: false, so a release records no deployment). Like the publish jobs, it runs
+# none of the repository's code (the checkout is .mise.toml alone, for the cosign
+# version) and uses no cache. The weekly rebuild (rebuild.yml) does not promote.
 
 name: release
 
@@ -31,3 +40,230 @@ jobs:
       artifact-metadata: write
       pull-requests: read
     uses: ./.github/workflows/build.yml
+
+  promote:
+    needs: release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: release
+      deployment: false
+    permissions:
+      contents: read
+      packages: read
+      pull-requests: read
+    env:
+      VERSION: ${{ needs.release.outputs.version }}
+      IMAGE_DIGEST: ${{ needs.release.outputs.image-digest }}
+      CHART_DIGEST: ${{ needs.release.outputs.chart-digest }}
+      IMAGE_TLOG: ${{ needs.release.outputs.image-tlog }}
+      CHART_TLOG: ${{ needs.release.outputs.chart-tlog }}
+      IMAGE: ghcr.io/russetleaf/russetleaf-wordpress
+      CHART_REF: ghcr.io/russetleaf/charts/russetleaf-wordpress
+      SIGNER_IDENTITY: https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+      OIDC_ISSUER: https://token.actions.githubusercontent.com
+      REPOSITORY: russetleaf/russetleaf-wordpress
+      GITOPS: russetleaf/russetleaf-gitops
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .mise.toml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: cosign
+          # No cache, as in build.yml's publish jobs: a cache entry written by another
+          # job could reach the App's key.
+          cache: false
+      - name: Verify the image's and the chart's signatures again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "${CHART_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "${GH_TOKEN}" | cosign login ghcr.io -u "${ACTOR}" --password-stdin
+          # The repository too: any public repository can call the public reusable
+          # workflow and obtain a certificate with the same identity (step 6.1). The flag reads
+          # Fulcio's extension 1.3.6.1.4.1.57264.1.5, which Fulcio marks deprecated; if Fulcio
+          # stops issuing it, this check fails closed (the promotion guide's "If something goes wrong").
+          identity=(--certificate-identity "${SIGNER_IDENTITY}" --certificate-oidc-issuer "${OIDC_ISSUER}"
+            --certificate-github-workflow-repository "${REPOSITORY}")
+          cosign verify "${identity[@]}" "${IMAGE}@${IMAGE_DIGEST}" >/dev/null
+          cosign verify "${identity[@]}" "${CHART_REF}@${CHART_DIGEST}" >/dev/null
+          echo "Verified ${IMAGE}@${IMAGE_DIGEST} and ${CHART_REF}@${CHART_DIGEST}"
+      - name: Find the pull request the release merged
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          url="$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" --jq '.[0].html_url // empty' 2>/dev/null || true)"
+          echo "url=${url}" >>"${GITHUB_OUTPUT}"
+      # create-github-app-token v3.5.0 falls back to another way of signing in when the
+      # private key is empty, so an unset secret or variable must stop the job here.
+      - name: Check the App's key and Client ID are set
+        env:
+          HAS_KEY: ${{ secrets.PROMOTION_APP_PRIVATE_KEY != '' }}
+          CLIENT_ID: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+        run: |
+          if [[ "${HAS_KEY}" != true || -z "${CLIENT_ID}" ]]; then
+            echo "::error::PROMOTION_APP_PRIVATE_KEY or PROMOTION_APP_CLIENT_ID is not set in the release environment"
+            exit 1
+          fi
+      - name: Get an installation token for the russetleaf-promotion App, on russetleaf-gitops only
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROMOTION_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTION_APP_PRIVATE_KEY }}
+          owner: russetleaf
+          repositories: russetleaf-gitops
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Open the promotion pull request on russetleaf-gitops
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          SOURCE_PR: ${{ steps.source.outputs.url }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          branch="promote/wordpress-${VERSION}"
+          values=apps/wordpress/overlays/onprem/values.yaml
+          application=bootstrap/onprem/wordpress.yaml
+          release_url="https://github.com/${REPOSITORY}/releases/tag/${VERSION}"
+          if gh api "repos/${GITOPS}/git/ref/heads/${branch}" >/dev/null 2>&1; then
+            echo "::error::the branch ${branch} already exists on ${GITOPS}"
+            exit 1
+          fi
+
+          # The two files as they are on main now
+          base="$(gh api "repos/${GITOPS}/git/ref/heads/main" --jq .object.sha)"
+          base_tree="$(gh api "repos/${GITOPS}/git/commits/${base}" --jq .tree.sha)"
+          mkdir -p work
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/${GITOPS}/contents/${values}?ref=${base}" >work/values.yaml
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/${GITOPS}/contents/${application}?ref=${base}" >work/application.yaml
+
+          # Change exactly one line in each: the top-level image.digest, and the chart
+          # source's targetRevision (the only targetRevision that is a digest). Anything
+          # else fails the job, and russetleaf-gitops' promotion-paths check fails it too.
+          python3 - work/values.yaml work/application.yaml <<'PY'
+          import os
+          import re
+          import sys
+
+          REF = re.compile(r'sha256:[0-9a-f]{64}')
+
+          def image_digest(lines, i):
+              if not re.fullmatch(r'  digest: sha256:[0-9a-f]{64}\n?', lines[i]):
+                  return False
+              top = next((line for line in reversed(lines[:i]) if line[:1] not in (' ', '\n', '#')), '')
+              return top.startswith('image:')
+
+          def chart_revision(lines, i):
+              return re.fullmatch(r' +targetRevision: sha256:[0-9a-f]{64}\n?', lines[i]) is not None
+
+          for path, pick, new in ((sys.argv[1], image_digest, os.environ['IMAGE_DIGEST']),
+                                  (sys.argv[2], chart_revision, os.environ['CHART_DIGEST'])):
+              with open(path, encoding='utf-8') as handle:
+                  lines = handle.read().splitlines(keepends=True)
+              hits = [i for i in range(len(lines)) if pick(lines, i)]
+              if len(hits) != 1:
+                  sys.exit(f'{path}: {len(hits)} reference lines found, expected 1')
+              lines[hits[0]] = REF.sub(new, lines[hits[0]])
+              with open(f'{path}.new', 'w', encoding='utf-8') as handle:
+                  handle.write(''.join(lines))
+          PY
+
+          # Only the files that changed go into the commit
+          entries='[]'
+          for pair in "${values}:work/values.yaml" "${application}:work/application.yaml"; do
+            path="${pair%%:*}"
+            file="${pair#*:}"
+            if ! cmp -s "${file}" "${file}.new"; then
+              entries="$(jq -c --arg path "${path}" --rawfile content "${file}.new" \
+                '. + [{path: $path, mode: "100644", type: "blob", content: $content}]' <<<"${entries}")"
+            fi
+          done
+          if [[ "${entries}" == '[]' ]]; then
+            echo "::notice::${GITOPS} already runs ${VERSION}'s image and chart; nothing to promote"
+            exit 0
+          fi
+
+          # The commit, made through the API with no author or committer, so GitHub
+          # signs it (the ruleset requires signed commits)
+          tree="$(jq -n --arg base "${base_tree}" --argjson tree "${entries}" '{base_tree: $base, tree: $tree}' \
+            | gh api "repos/${GITOPS}/git/trees" --input - --jq .sha)"
+          message="$(printf 'Promote russetleaf-wordpress %s\n\nImage: %s@%s\nChart: %s@%s\nRelease: %s\n' \
+            "${VERSION}" "${IMAGE}" "${IMAGE_DIGEST}" "${CHART_REF}" "${CHART_DIGEST}" "${release_url}")"
+          commit="$(jq -n --arg message "${message}" --arg tree "${tree}" --arg parent "${base}" \
+            '{message: $message, tree: $tree, parents: [$parent]}' \
+            | gh api "repos/${GITOPS}/git/commits" --input - --jq .sha)"
+          verified="$(gh api "repos/${GITOPS}/git/commits/${commit}" --jq .verification.verified)"
+          if [[ "${verified}" != true ]]; then
+            echo "::error::GitHub did not sign the commit ${commit}"
+            exit 1
+          fi
+          gh api "repos/${GITOPS}/git/refs" -f ref="refs/heads/${branch}" -f sha="${commit}" >/dev/null
+
+          # The body, from russetleaf-gitops' pull request template: a normal change
+          # (ADR 1063) until step 5.7's pipeline makes promotions standard
+          links() {
+            local index
+            if [[ -z "$1" ]]; then
+              echo "  - Recorded in the Sigstore bundle attached to the artifact (\`cosign download attestation\`)"
+              return
+            fi
+            for index in $1; do
+              echo "  - [Rekor log index ${index}](https://search.sigstore.dev/?logIndex=${index})"
+            done
+          }
+          merged_pr="${SOURCE_PR}"
+          if [[ -z "${merged_pr}" ]]; then
+            merged_pr="not found; see the pull requests of commit ${SHA}"
+          fi
+          {
+            echo "## Summary"
+            echo
+            echo "Moves russetleaf.dev to russetleaf-wordpress ${VERSION}: its image and its chart, both signed by \`build.yml\` on \`main\` and verified again before this pull request was opened. Opened by the release workflow (${RUN_URL}); its [release notes](${release_url}) list what changed."
+            echo
+            echo "- **Image:** \`${IMAGE}@${IMAGE_DIGEST}\`"
+            echo "- **Chart:** \`${CHART_REF}@${CHART_DIGEST}\` (version \`${VERSION}\`)"
+            echo "- **Commit:** ${SHA}"
+            echo "- **Image signature and attestations, transparency log:**"
+            links "${IMAGE_TLOG}"
+            echo "- **Chart signature, transparency log:**"
+            links "${CHART_TLOG}"
+            echo
+            echo "## Links"
+            echo
+            echo "- **Issue:** none (a release's promotion)"
+            echo "- **Spec:** [step 5.3, image promotion](https://docs.russetleaf.dev/specs/phase-1/5.3-image-promotion/)"
+            echo
+            echo "## Change"
+            echo
+            echo "- **Type:** normal ([ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/): promotions become standard only through step 5.7's pipeline)"
+            echo "- **Risk:** medium: it changes the production site's image and chart, and is undone by a revert"
+            echo "- **Impact:** russetleaf.dev's pods are replaced one at a time with the new image; a broken release can break the site until the revert. Security and privacy: what the release notes list"
+            echo "- **Tested:** the required checks on this pull request; the release's own tests, scans, signatures and attestations in russetleaf-wordpress; the rehearsal until staging exists (step 5.6) is the ci kind test of step 5.4 on the release's pull request: ${merged_pr} ([ADR 1063](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1063-change-management/), Update of 2026-12-27)"
+            echo "- **Rollback:** revert this pull request's merge commit through a pull request; Argo CD then syncs the previous image and chart, in the time the revert's checks and one sync take"
+            echo "- **Window:** when merged"
+            echo "- **Verified:** after the merge, a comment saying that \`kubectl -n wordpress get deploy wordpress -o yaml\` names \`${IMAGE_DIGEST}\` in the main container and that \`#rl-deploys\` shows the sync, or that the change was rolled back"
+            echo
+            echo "## Checklist"
+            echo
+            echo "- [x] **Docs updated, or not needed:** not needed, a version change only"
+            echo "- [x] **Decisions recorded,** or none made: none made"
+            echo "- [x] **Deferred work recorded,** or none: none"
+            echo "- [ ] **Checks pass locally:** \`pre-commit run --all-files\` and markdownlint"
+            echo
+            echo "    Not run: the release workflow opened this pull request without a clone; the same checks run on it in CI."
+          } >work/body.md
+          url="$(jq -n --arg title "Promote russetleaf-wordpress ${VERSION}" --arg head "${branch}" --rawfile body work/body.md \
+            '{title: $title, head: $head, base: "main", body: $body}' \
+            | gh api "repos/${GITOPS}/pulls" --input - --jq .html_url)"
+          echo "Opened ${url}"
+          echo "Promotion pull request: ${url}" >>"${GITHUB_STEP_SUMMARY}"
