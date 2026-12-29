@@ -7,21 +7,28 @@
  * publish request's trace.
  *
  * Does nothing when no queue URL is set, so the same image runs unchanged on sites
- * without the pipeline. A failed send is logged and never stops the post from saving.
- * An update that leaves the title and text unchanged, such as the summarizer saving the
- * summary itself, sends nothing, so a summary never queues its post again.
+ * without the pipeline. A failed send is logged (the error's class and code only, since
+ * its message holds the queue URL and account ID) and never stops the post from saving;
+ * the client does not retry, so a save never waits on back-off.
+ *
+ * PENDING the operator (Phase 2 step 1.4 spec, tied to step 2.3's decision 1): an update
+ * that leaves the title and text unchanged, such as the summarizer saving the summary
+ * itself, sends nothing, so a summary never queues its post again. The plan says "on
+ * publish or update", so this is a departure until the decision is answered.
  *
  * Settings:
  *   SUMMARY_QUEUE_URL       the queue's URL; unset, the plugin does nothing.
- *   SUMMARY_QUEUE_ENDPOINT  an SQS-compatible endpoint other than AWS's, for the test
- *                           stand-ins (for example http://elasticmq:9324); unset in
- *                           production, where the AWS SDK's own endpoint for the region
- *                           is used.
+ *   SUMMARY_QUEUE_ENDPOINT  an SQS-compatible endpoint other than AWS's, for the ci
+ *                           stand-in (which one is pending step 1.2's decision 2, whose
+ *                           recommendation is Moto); unset in production, where the AWS
+ *                           SDK's own endpoint for the region is used.
  *   SUMMARY_QUEUE_REGION    the queue's region (us-east-1 when unset).
  *   SUMMARY_QUEUE_KEY_FILE, SUMMARY_QUEUE_SECRET_FILE
- *                           files holding the send-only access key (from Secrets
- *                           Manager, step 1.2); unset, the AWS SDK's default chain is
- *                           used, such as a pod role.
+ *                           files holding the access key (from Secrets Manager, step 1.2;
+ *                           its scope is pending step 1.2's decision 7). Unset, a pod
+ *                           role is used when one is configured (EKS Pod Identity or
+ *                           IRSA); with neither, nothing is sent and the AWS SDK's default
+ *                           chain, with its instance-metadata probes, is never used.
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -74,7 +81,9 @@ function message( int $post_id, string $queue_url, string $traceparent ): array 
 
 /**
  * Whether a saved post is to be summarized: a published post, newly published or with
- * a changed title or text.
+ * a changed title or text. PENDING the operator (Phase 2 step 1.4 spec, tied to step
+ * 2.3's decision 1): skipping updates that leave the title and text unchanged departs
+ * from the plan's "on publish or update".
  *
  * @param object      $post        The post after the save.
  * @param bool        $update      Whether the save updated an existing post.
@@ -90,6 +99,18 @@ function wanted( object $post, bool $update, ?object $post_before ): bool {
 	}
 	return ( $post->post_title ?? '' ) !== ( $post_before->post_title ?? '' )
 		|| ( $post->post_content ?? '' ) !== ( $post_before->post_content ?? '' );
+}
+
+/**
+ * An error's class and code, for the log; never its message, which for an AWS error
+ * holds the queue URL and so the account ID.
+ *
+ * @param \Throwable $error The error.
+ * @return string
+ */
+function error_summary( \Throwable $error ): string {
+	$code = $error instanceof \Aws\Exception\AwsException ? (string) $error->getAwsErrorCode() : (string) $error->getCode();
+	return get_class( $error ) . ' code=' . $code;
 }
 
 /**
@@ -113,7 +134,7 @@ function handle_post( int $post_id, object $post, bool $update, ?object $post_be
 		$send( message( $post_id, $queue_url, $traceparent ) );
 	} catch ( \Throwable $error ) {
 		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- the failure goes to the log, which Loki collects; the post still saves.
-		error_log( 'summary-queue: post ' . $post_id . ' not queued: ' . $error->getMessage() );
+		error_log( 'summary-queue: post ' . $post_id . ' not queued: ' . error_summary( $error ) );
 		return false;
 	}
 	return true;
@@ -150,7 +171,10 @@ function client( string $region, string $endpoint, array $extra = array() ): Sqs
 	$config = array(
 		'version' => '2012-11-05',
 		'region'  => $region,
-		// Short timeouts, since the send runs inside the editor's save request.
+		// No retries and short timeouts, since the send runs inside the editor's save
+		// request: the SDK's default retries with back-off can hold a save for about
+		// 20 seconds.
+		'retries' => 0,
 		'http'    => array(
 			'connect_timeout' => 2,
 			'timeout'         => 5,
@@ -163,8 +187,37 @@ function client( string $region, string $endpoint, array $extra = array() ): Sqs
 }
 
 /**
- * The access key from its two files, or null for the AWS SDK's default chain when
- * either is unset or unreadable.
+ * Whether a pod role is configured: EKS Pod Identity
+ * (AWS_CONTAINER_CREDENTIALS_FULL_URI) or IAM roles for service accounts
+ * (AWS_WEB_IDENTITY_TOKEN_FILE).
+ *
+ * @param string $container_uri  AWS_CONTAINER_CREDENTIALS_FULL_URI.
+ * @param string $web_token_file AWS_WEB_IDENTITY_TOKEN_FILE.
+ * @return bool
+ */
+function pod_role( string $container_uri, string $web_token_file ): bool {
+	return '' !== $container_uri || '' !== $web_token_file;
+}
+
+/**
+ * Where the client's credentials come from: the key files' access key, 'pod-role' for
+ * the AWS SDK's default chain when a pod role is configured, or null for none, when
+ * nothing is sent, so that on premises the default chain never falls through to
+ * instance-metadata probes.
+ *
+ * @param array{key: string, secret: string}|null $keys     The access key from the files, or null.
+ * @param bool                                    $pod_role Whether a pod role is configured.
+ * @return array{key: string, secret: string}|string|null
+ */
+function credential_source( ?array $keys, bool $pod_role ): array|string|null {
+	if ( null !== $keys ) {
+		return $keys;
+	}
+	return $pod_role ? 'pod-role' : null;
+}
+
+/**
+ * The access key from its two files, or null when either is unset or unreadable.
  *
  * @param string $key_file    The file holding the access key ID.
  * @param string $secret_file The file holding the secret access key.
@@ -224,14 +277,21 @@ function queue_saved_post( int $post_id, object $post, bool $update, ?object $po
 	if ( '' === $queue_url ) {
 		return false;
 	}
-	$send = static function ( array $args ): void {
-		$region      = env( 'SUMMARY_QUEUE_REGION' );
-		$extra       = array();
-		$credentials = credentials( env( 'SUMMARY_QUEUE_KEY_FILE' ), env( 'SUMMARY_QUEUE_SECRET_FILE' ) );
-		if ( null !== $credentials ) {
-			$extra['credentials'] = $credentials;
+	$source = credential_source(
+		credentials( env( 'SUMMARY_QUEUE_KEY_FILE' ), env( 'SUMMARY_QUEUE_SECRET_FILE' ) ),
+		pod_role( env( 'AWS_CONTAINER_CREDENTIALS_FULL_URI' ), env( 'AWS_WEB_IDENTITY_TOKEN_FILE' ) )
+	);
+	if ( null === $source ) {
+		if ( wanted( $post, $update, $post_before ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- the failure goes to the log, which Loki collects; the post still saves.
+			error_log( 'summary-queue: post ' . $post_id . ' not queued: no credentials (neither SUMMARY_QUEUE_KEY_FILE and SUMMARY_QUEUE_SECRET_FILE nor a pod role)' );
 		}
-		$send = sender( client( '' === $region ? 'us-east-1' : $region, env( 'SUMMARY_QUEUE_ENDPOINT' ), $extra ) );
+		return false;
+	}
+	$send = static function ( array $args ) use ( $source ): void {
+		$region = env( 'SUMMARY_QUEUE_REGION' );
+		$extra  = is_array( $source ) ? array( 'credentials' => $source ) : array();
+		$send   = sender( client( '' === $region ? 'us-east-1' : $region, env( 'SUMMARY_QUEUE_ENDPOINT' ), $extra ) );
 		$send( $args );
 	};
 	return handle_post( $post_id, $post, $update, $post_before, $queue_url, current_traceparent(), $send );

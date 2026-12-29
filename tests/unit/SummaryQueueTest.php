@@ -121,14 +121,76 @@ final class SummaryQueueTest extends TestCase {
 
 	public function test_a_failed_send_never_stops_the_publish(): void {
 		$failing = static function (): void {
-			throw new RuntimeException( 'queue unreachable' );
+			throw new RuntimeException( 'Error executing SendMessage on ' . self::QUEUE_URL, 7 );
 		};
-		$log     = ini_set( 'error_log', '/dev/null' );
+		$file    = tempnam( sys_get_temp_dir(), 'summary-queue-log' );
+		$log     = ini_set( 'error_log', $file );
 		try {
 			$this->assertFalse( SummaryQueue\handle_post( 42, self::post(), false, null, self::QUEUE_URL, '', $failing ) );
 		} finally {
 			ini_set( 'error_log', false === $log ? '' : $log );
 		}
+		$line = (string) file_get_contents( $file );
+		unlink( $file );
+		$this->assertStringContainsString( 'summary-queue: post 42 not queued: RuntimeException code=7', $line );
+		$this->assertStringNotContainsString( '000000000000', $line, 'the message, with the queue URL and account ID, is not logged' );
+	}
+
+	public function test_error_summary_gives_the_class_and_the_aws_error_code(): void {
+		$command = new Aws\Command( 'SendMessage' );
+		$error   = new Aws\Sqs\Exception\SqsException( 'Error on ' . self::QUEUE_URL, $command, array( 'code' => 'AWS.SimpleQueueService.NonExistentQueue' ) );
+		$this->assertSame( 'Aws\Sqs\Exception\SqsException code=AWS.SimpleQueueService.NonExistentQueue', SummaryQueue\error_summary( $error ) );
+	}
+
+	public function test_a_retryable_error_is_not_retried(): void {
+		$calls = 0;
+		$mock  = new MockHandler();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$mock->append(
+				function ( CommandInterface $command ) use ( &$calls ) {
+					++$calls;
+					return new Aws\Sqs\Exception\SqsException(
+						'busy',
+						$command,
+						array(
+							'code'     => 'ServiceUnavailable',
+							'response' => new GuzzleHttp\Psr7\Response( 503 ),
+						)
+					);
+				}
+			);
+		}
+		$client = SummaryQueue\client(
+			'us-east-1',
+			'',
+			array(
+				'handler'     => $mock,
+				'credentials' => false,
+			)
+		);
+		try {
+			$client->sendMessage( SummaryQueue\message( 42, self::QUEUE_URL, '' ) );
+			$this->fail( 'the error is not raised' );
+		} catch ( Aws\Sqs\Exception\SqsException $error ) {
+			$this->assertSame( 'ServiceUnavailable', $error->getAwsErrorCode() );
+		}
+		$this->assertSame( 1, $calls, 'no retries, so a save never waits on back-off' );
+	}
+
+	public function test_without_key_files_only_a_pod_role_is_used(): void {
+		$this->assertNull( SummaryQueue\credential_source( null, false ), 'no key files and no pod role: no send, so no instance-metadata probes' );
+		$this->assertSame( 'pod-role', SummaryQueue\credential_source( null, true ) );
+		$keys = array(
+			'key'    => 'AKIDEXAMPLE',
+			'secret' => 'example-secret',
+		);
+		$this->assertSame( $keys, SummaryQueue\credential_source( $keys, true ), 'the key files win' );
+	}
+
+	public function test_a_pod_role_is_eks_pod_identity_or_irsa(): void {
+		$this->assertFalse( SummaryQueue\pod_role( '', '' ) );
+		$this->assertTrue( SummaryQueue\pod_role( 'http://169.254.170.23/v1/credentials', '' ) );
+		$this->assertTrue( SummaryQueue\pod_role( '', '/var/run/secrets/eks.amazonaws.com/serviceaccount/token' ) );
 	}
 
 	public function test_valid_traceparent(): void {
@@ -178,8 +240,9 @@ final class SummaryQueueTest extends TestCase {
 		$aws = SummaryQueue\client( 'us-east-1', '', array( 'credentials' => false ) );
 		$this->assertSame( 'sqs.us-east-1.amazonaws.com', $aws->getEndpoint()->getHost() );
 
-		$stand_in = SummaryQueue\client( 'us-east-1', 'http://elasticmq:9324', array( 'credentials' => false ) );
-		$this->assertSame( 'http://elasticmq:9324', (string) $stand_in->getEndpoint() );
+		// The stand-in's name is pending step 1.2's decision 2 (recommended: Moto).
+		$stand_in = SummaryQueue\client( 'us-east-1', 'http://sqs-stand-in:9324', array( 'credentials' => false ) );
+		$this->assertSame( 'http://sqs-stand-in:9324', (string) $stand_in->getEndpoint() );
 	}
 
 	public function test_credentials_come_from_the_two_files(): void {
