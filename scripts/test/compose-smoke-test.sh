@@ -444,7 +444,10 @@ function check_client_address() {
 #   None
 ########################################
 function check_tracing() {
-  local code='wp_remote_get("http://127.0.0.1:8080/healthz"); echo "done";' output
+  # The query is explicit: with the object cache warm, loading WordPress may make no
+  # database query at all, so the wpdb.query check would have nothing to see.
+  # shellcheck disable=SC2016 # $wpdb is PHP, for wp eval, not for the shell to expand
+  local code='global $wpdb; $wpdb->get_var("SELECT 1"); wp_remote_get("http://127.0.0.1:8080/healthz"); echo "done";' output
   local cache_code='wp_cache_set("rl-smoke-test", "1"); echo wp_cache_get("rl-smoke-test");'
   local -a otel_env=(-e OTEL_PHP_AUTOLOAD_ENABLED=true -e OTEL_TRACES_EXPORTER=console
     -e OTEL_METRICS_EXPORTER=none -e OTEL_LOGS_EXPORTER=none -e OTEL_SERVICE_NAME=wordpress)
