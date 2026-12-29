@@ -70,7 +70,9 @@ jobs:
           helm template wordpress chart --namespace wordpress --values chart/ci/production-values.yaml >rendered/production.yaml
           checkov -d rendered --framework kubernetes --compact
       - name: Misconfigurations (Trivy)
-        run: trivy config --exit-code 1 .
+        # .trivy/data trusts ghcr.io and quay.io for KSV-0125; .trivyignore.yaml holds the
+        # accepted findings, each limited to its paths (step 5.2 spec, decision 10B).
+        run: trivy config --config-data .trivy/data --ignorefile .trivyignore.yaml --exit-code 1 .
       - name: VEX statements
         run: python3 tools/merge_vex.py --check
       - name: The tools' tests

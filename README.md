@@ -116,6 +116,7 @@ helm unittest chart
 mkdir -p rendered
 helm template wordpress chart --namespace wordpress --values chart/ci/production-values.yaml >rendered/production.yaml
 checkov -d rendered --framework kubernetes --compact
+trivy config --config-data .trivy/data --ignorefile .trivyignore.yaml --exit-code 1 .
 docker build -t russetleaf-wordpress:local .
 container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
 python3 tools/merge_vex.py --out .vex/merged.openvex.json
