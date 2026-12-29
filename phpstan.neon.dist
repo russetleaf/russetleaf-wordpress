@@ -11,6 +11,7 @@ parameters:
         - wp-content/mu-plugins/s3-endpoint
         - wp-content/mu-plugins/security-headers
         - wp-content/mu-plugins/smtp-ses
+        - wp-content/mu-plugins/summary-queue
         - wp-content/mu-plugins/trace-ids
         - wp-content/mu-plugins/xmlrpc-off
         - www

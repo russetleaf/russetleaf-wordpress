@@ -16,6 +16,7 @@
 	<file>wp-content/mu-plugins/s3-endpoint</file>
 	<file>wp-content/mu-plugins/security-headers</file>
 	<file>wp-content/mu-plugins/smtp-ses</file>
+	<file>wp-content/mu-plugins/summary-queue</file>
 	<file>wp-content/mu-plugins/trace-ids</file>
 	<file>wp-content/mu-plugins/xmlrpc-off</file>
 	<file>www</file>
