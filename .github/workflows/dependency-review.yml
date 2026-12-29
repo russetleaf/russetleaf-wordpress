@@ -1,4 +1,4 @@
-name: dependency review
+name: dependency-review
 
 # GitHub's dependency review: fails a pull request that adds a dependency with a known
 # vulnerability. Free for public repos, so it runs once the repo is public.
