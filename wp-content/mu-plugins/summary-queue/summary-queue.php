@@ -6,7 +6,7 @@
  * goes with it as the message attribute traceparent, so the summarizer's spans join the
  * publish request's trace.
  *
- * Does nothing when no queue URL is set, so the same image runs unchanged on sites
+ * Registers no hook when no queue URL is set, so the same image runs unchanged on sites
  * without the pipeline. A failed send is logged (the error's class and code only, since
  * its message holds the queue URL and account ID) and never stops the post from saving;
  * the client does not retry, so a save never waits on back-off.
@@ -27,8 +27,10 @@
  *                           files holding the access key (from Secrets Manager, step 1.2;
  *                           its scope is pending step 1.2's decision 7). Unset, a pod
  *                           role is used when one is configured (EKS Pod Identity or
- *                           IRSA); with neither, nothing is sent and the AWS SDK's default
- *                           chain, with its instance-metadata probes, is never used.
+ *                           IRSA), through those two providers only; with neither,
+ *                           nothing is sent. The AWS SDK's default chain (environment
+ *                           keys, shared files, instance metadata) is never used.
+ *                           PENDING the operator: the step 1.4 spec's decision 2.
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -187,33 +189,65 @@ function client( string $region, string $endpoint, array $extra = array() ): Sqs
 }
 
 /**
- * Whether a pod role is configured: EKS Pod Identity
- * (AWS_CONTAINER_CREDENTIALS_FULL_URI) or IAM roles for service accounts
- * (AWS_WEB_IDENTITY_TOKEN_FILE).
+ * The AWS SDK's providers for a pod role that is configured, and only those: the
+ * container credential endpoint (EKS Pod Identity, AWS_CONTAINER_CREDENTIALS_FULL_URI)
+ * and web identity (IRSA, AWS_WEB_IDENTITY_TOKEN_FILE with AWS_ROLE_ARN). Never the
+ * SDK's default chain, so neither environment keys, the shared files nor the instance
+ * metadata service is ever used. PENDING the operator: the Phase 2 step 1.4 spec's
+ * decision 2 (recommendation C, which this follows).
  *
  * @param string $container_uri  AWS_CONTAINER_CREDENTIALS_FULL_URI.
  * @param string $web_token_file AWS_WEB_IDENTITY_TOKEN_FILE.
- * @return bool
+ * @param string $role_arn       AWS_ROLE_ARN.
+ * @param string $region         The region, for STS.
+ * @return array<string, callable>
  */
-function pod_role( string $container_uri, string $web_token_file ): bool {
-	return '' !== $container_uri || '' !== $web_token_file;
+function pod_role_providers( string $container_uri, string $web_token_file, string $role_arn, string $region ): array {
+	$providers = array();
+	if ( '' !== $web_token_file && '' !== $role_arn ) {
+		$providers['web-identity'] = new \Aws\Credentials\AssumeRoleWithWebIdentityCredentialProvider(
+			array(
+				'RoleArn'              => $role_arn,
+				'WebIdentityTokenFile' => $web_token_file,
+				'retries'              => 0,
+				'client'               => new \Aws\Sts\StsClient(
+					array(
+						'version'     => 'latest',
+						'region'      => $region,
+						'credentials' => false,
+						'retries'     => 0,
+					)
+				),
+			)
+		);
+	}
+	if ( '' !== $container_uri ) {
+		$providers['container'] = \Aws\Credentials\CredentialProvider::ecsCredentials(
+			array(
+				'timeout' => 1,
+				'retries' => 0,
+			)
+		);
+	}
+	return $providers;
 }
 
 /**
- * Where the client's credentials come from: the key files' access key, 'pod-role' for
- * the AWS SDK's default chain when a pod role is configured, or null for none, when
- * nothing is sent, so that on premises the default chain never falls through to
- * instance-metadata probes.
+ * Where the client's credentials come from: the key files' access key, else a provider
+ * chain of the configured pod role's providers, else null, when nothing is sent.
  *
- * @param array{key: string, secret: string}|null $keys     The access key from the files, or null.
- * @param bool                                    $pod_role Whether a pod role is configured.
- * @return array{key: string, secret: string}|string|null
+ * @param array{key: string, secret: string}|null $keys      The access key from the files, or null.
+ * @param array<string, callable>                 $providers The pod role's providers.
+ * @return array{key: string, secret: string}|callable|null
  */
-function credential_source( ?array $keys, bool $pod_role ): array|string|null {
+function credential_source( ?array $keys, array $providers ): array|callable|null {
 	if ( null !== $keys ) {
 		return $keys;
 	}
-	return $pod_role ? 'pod-role' : null;
+	if ( array() === $providers ) {
+		return null;
+	}
+	return \Aws\Credentials\CredentialProvider::memoize( \Aws\Credentials\CredentialProvider::chain( ...array_values( $providers ) ) );
 }
 
 /**
@@ -277,9 +311,11 @@ function queue_saved_post( int $post_id, object $post, bool $update, ?object $po
 	if ( '' === $queue_url ) {
 		return false;
 	}
+	$region = env( 'SUMMARY_QUEUE_REGION' );
+	$region = '' === $region ? 'us-east-1' : $region;
 	$source = credential_source(
 		credentials( env( 'SUMMARY_QUEUE_KEY_FILE' ), env( 'SUMMARY_QUEUE_SECRET_FILE' ) ),
-		pod_role( env( 'AWS_CONTAINER_CREDENTIALS_FULL_URI' ), env( 'AWS_WEB_IDENTITY_TOKEN_FILE' ) )
+		pod_role_providers( env( 'AWS_CONTAINER_CREDENTIALS_FULL_URI' ), env( 'AWS_WEB_IDENTITY_TOKEN_FILE' ), env( 'AWS_ROLE_ARN' ), $region )
 	);
 	if ( null === $source ) {
 		if ( wanted( $post, $update, $post_before ) ) {
@@ -288,10 +324,8 @@ function queue_saved_post( int $post_id, object $post, bool $update, ?object $po
 		}
 		return false;
 	}
-	$send = static function ( array $args ) use ( $source ): void {
-		$region = env( 'SUMMARY_QUEUE_REGION' );
-		$extra  = is_array( $source ) ? array( 'credentials' => $source ) : array();
-		$send   = sender( client( '' === $region ? 'us-east-1' : $region, env( 'SUMMARY_QUEUE_ENDPOINT' ), $extra ) );
+	$send = static function ( array $args ) use ( $source, $region ): void {
+		$send = sender( client( $region, env( 'SUMMARY_QUEUE_ENDPOINT' ), array( 'credentials' => $source ) ) );
 		$send( $args );
 	};
 	return handle_post( $post_id, $post, $update, $post_before, $queue_url, current_traceparent(), $send );
@@ -311,10 +345,16 @@ function on_after_insert_post( $post_id, $post, $update, $post_before ): void {
 }
 
 /**
- * Adds the hook.
+ * Adds the hook, only when a queue URL is set, so the plugin does nothing at all on a
+ * site without the pipeline.
+ *
+ * @param string $queue_url The queue's URL, or an empty string.
  */
-function register(): void {
+function register( string $queue_url ): void {
+	if ( '' === $queue_url ) {
+		return;
+	}
 	add_action( 'wp_after_insert_post', __NAMESPACE__ . '\on_after_insert_post', 10, 4 );
 }
 
-register();
+register( env( 'SUMMARY_QUEUE_URL' ) );

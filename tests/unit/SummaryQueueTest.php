@@ -178,19 +178,47 @@ final class SummaryQueueTest extends TestCase {
 	}
 
 	public function test_without_key_files_only_a_pod_role_is_used(): void {
-		$this->assertNull( SummaryQueue\credential_source( null, false ), 'no key files and no pod role: no send, so no instance-metadata probes' );
-		$this->assertSame( 'pod-role', SummaryQueue\credential_source( null, true ) );
+		$this->assertNull( SummaryQueue\credential_source( null, array() ), 'no key files and no pod role: no send, so no instance-metadata probes' );
 		$keys = array(
 			'key'    => 'AKIDEXAMPLE',
 			'secret' => 'example-secret',
 		);
-		$this->assertSame( $keys, SummaryQueue\credential_source( $keys, true ), 'the key files win' );
+		$providers = SummaryQueue\pod_role_providers( 'http://169.254.170.23/v1/credentials', '', '', 'us-east-1' );
+		$this->assertSame( $keys, SummaryQueue\credential_source( $keys, $providers ), 'the key files win' );
+		$this->assertIsCallable( SummaryQueue\credential_source( null, $providers ) );
 	}
 
-	public function test_a_pod_role_is_eks_pod_identity_or_irsa(): void {
-		$this->assertFalse( SummaryQueue\pod_role( '', '' ) );
-		$this->assertTrue( SummaryQueue\pod_role( 'http://169.254.170.23/v1/credentials', '' ) );
-		$this->assertTrue( SummaryQueue\pod_role( '', '/var/run/secrets/eks.amazonaws.com/serviceaccount/token' ) );
+	public function test_the_pod_role_providers_are_only_the_configured_ones(): void {
+		$this->assertSame( array(), SummaryQueue\pod_role_providers( '', '', '', 'us-east-1' ), 'neither: no provider, so no metadata endpoint is called' );
+		$this->assertSame(
+			array( 'container' ),
+			array_keys( SummaryQueue\pod_role_providers( 'http://169.254.170.23/v1/credentials', '', '', 'us-east-1' ) ),
+			'EKS Pod Identity, through the container credential endpoint'
+		);
+		$this->assertSame(
+			array( 'web-identity' ),
+			array_keys( SummaryQueue\pod_role_providers( '', '/var/run/secrets/eks.amazonaws.com/serviceaccount/token', 'arn:aws:iam::000000000000:role/example', 'us-east-1' ) ),
+			'IRSA'
+		);
+		$this->assertSame( array(), SummaryQueue\pod_role_providers( '', '/var/run/secrets/token', '', 'us-east-1' ), 'IRSA needs the role too' );
+	}
+
+	public function test_the_pod_role_path_never_takes_environment_keys(): void {
+		putenv( 'AWS_ACCESS_KEY_ID=AKIDENVIRONMENT' );
+		putenv( 'AWS_SECRET_ACCESS_KEY=environment-secret' );
+		// An empty token file: the web-identity provider fails at once, without calling STS.
+		$token = (string) tempnam( sys_get_temp_dir(), 'summary-queue-token' );
+		try {
+			$providers = SummaryQueue\pod_role_providers( '', $token, 'arn:aws:iam::000000000000:role/example', 'us-east-1' );
+			$source    = SummaryQueue\credential_source( null, $providers );
+			$this->assertIsCallable( $source );
+			$this->expectException( Aws\Exception\CredentialsException::class );
+			$source()->wait();
+		} finally {
+			putenv( 'AWS_ACCESS_KEY_ID' );
+			putenv( 'AWS_SECRET_ACCESS_KEY' );
+			unlink( $token );
+		}
 	}
 
 	public function test_valid_traceparent(): void {
@@ -258,8 +286,8 @@ final class SummaryQueueTest extends TestCase {
 				),
 				SummaryQueue\credentials( $dir . '/access_key_id', $dir . '/secret_access_key' )
 			);
-			$this->assertNull( SummaryQueue\credentials( '', '' ), 'unset: the SDK default chain, such as a pod role' );
-			$this->assertNull( SummaryQueue\credentials( $dir . '/access_key_id', $dir . '/missing' ), 'a missing file: the default chain' );
+			$this->assertNull( SummaryQueue\credentials( '', '' ), 'unset: a pod role, if one is configured' );
+			$this->assertNull( SummaryQueue\credentials( $dir . '/access_key_id', $dir . '/missing' ), 'a missing file: a pod role, if one is configured' );
 		} finally {
 			unlink( $dir . '/access_key_id' );
 			unlink( $dir . '/secret_access_key' );
@@ -267,15 +295,19 @@ final class SummaryQueueTest extends TestCase {
 		}
 	}
 
-	public function test_the_hook_runs_after_the_post_is_saved(): void {
+	public function test_without_a_queue_url_no_hook_is_registered(): void {
+		// The tests load the plugin without SUMMARY_QUEUE_URL.
+		$this->assertArrayNotHasKey( 'wp_after_insert_post', $GLOBALS['russetleaf_test_hooks'] );
+		SummaryQueue\register( '' );
+		$this->assertArrayNotHasKey( 'wp_after_insert_post', $GLOBALS['russetleaf_test_hooks'] );
+	}
+
+	public function test_with_a_queue_url_the_hook_runs_after_the_post_is_saved(): void {
+		SummaryQueue\register( self::QUEUE_URL );
 		$hooks = $GLOBALS['russetleaf_test_hooks']['wp_after_insert_post'] ?? array();
+		unset( $GLOBALS['russetleaf_test_hooks']['wp_after_insert_post'] );
 		$this->assertCount( 1, $hooks );
 		$this->assertSame( 'RussetLeaf\SummaryQueue\on_after_insert_post', $hooks[0][0] );
 		$this->assertSame( 4, $hooks[0][2], 'all four arguments, for the post before the update' );
-	}
-
-	public function test_the_hook_does_nothing_without_the_environment_variable(): void {
-		putenv( 'SUMMARY_QUEUE_URL' );
-		$this->assertFalse( SummaryQueue\queue_saved_post( 42, self::post(), false, null ) );
 	}
 }
