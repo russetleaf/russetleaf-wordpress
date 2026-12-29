@@ -1,0 +1,16 @@
+{
+  "name": "russetleaf-wordpress-e2e",
+  "private": true,
+  "description": "The front-end quality gates (Phase 1 step 5.11): visual comparisons, axe-core accessibility checks and Lighthouse CI budgets, run in the pinned Playwright image by scripts/test/front-end-test.sh",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "lighthouse": "lhci autorun --config=./lighthouserc.cjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@lhci/cli": "0.18.0",
+    "@playwright/test": "1.66.1"
+  }
+}

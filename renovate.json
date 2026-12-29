@@ -2,5 +2,27 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "github>russetleaf/russetleaf-docs//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "description": "The Playwright image the front-end checks run in (PLAYWRIGHT_IMAGE in scripts/test/front-end-test.sh), by tag and digest (step 5.11)",
+      "customType": "regex",
+      "managerFilePatterns": ["/^scripts/test/front-end-test\\.sh$/"],
+      "matchStrings": ["PLAYWRIGHT_IMAGE=\"(?<depName>[^:\"]+):(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""],
+      "datasourceTemplate": "docker"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Playwright's library, axe-core's Playwright package and Playwright's browser image move in one pull request, so the library and the browsers stay on one version; every screenshot baseline is made again in it (step 5.11, decision 1)",
+      "matchPackageNames": [
+        "@playwright/test",
+        "@axe-core/playwright",
+        "mcr.microsoft.com/playwright",
+        "ghcr.io/russetleaf/playwright"
+      ],
+      "groupName": "Playwright",
+      "automerge": false
+    }
   ]
 }
