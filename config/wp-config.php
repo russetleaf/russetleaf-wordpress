@@ -176,10 +176,16 @@ if ( '' !== (string) getenv( 'WORDPRESS_OIDC_ISSUER' ) ) {
 	define( 'OIDC_ENABLE_PKCE', 1 );
 	// /wp-login.php sends the browser to the provider at once.
 	define( 'OIDC_LOGIN_TYPE', 'auto' );
-	// New accounts only for addresses oidc-admins allows; the administrator the install
-	// Job created is linked by its verified address, and nothing is linked by an
-	// unverified one.
-	define( 'OIDC_CREATE_IF_DOES_NOT_EXIST', 1 );
+	// Pending step 5.8's decision 5 (the operator's): whether a first sign-in creates an
+	// account. Set to 0, the spec's recommendation B: no account is created at sign-in;
+	// each one is made beforehand with wp-cli (wp user create), and a sign-in is only
+	// linked to an existing account by its verified address, never an unverified one.
+	// The administrator the install Job creates is NOT linked as installed: its address
+	// is install.adminEmail, a Google group nobody signs in as, so it must first be set
+	// to the admin's Workspace address (wp user update rl-admin --user_email=...); until
+	// then the sign-in is refused with "Can not authorize.". Options A and C would set 1,
+	// where oidc-admins still limits creation to allowed addresses.
+	define( 'OIDC_CREATE_IF_DOES_NOT_EXIST', 0 );
 	define( 'OIDC_LINK_EXISTING_USERS', 1 );
 	define( 'OIDC_LINK_UNVERIFIED_USERS', 0 );
 	define( 'OIDC_ENFORCE_PRIVACY', 0 );
