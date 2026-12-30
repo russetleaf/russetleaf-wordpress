@@ -196,11 +196,11 @@ RUN apt-get purge -y --auto-remove ${PHPIZE_DEPS} libc6-dev linux-libc-dev curl 
     /usr/local/bin/peardev /usr/bin/wget
 
 # APACHE_REMOTEIP_TRUSTED_PROXIES: the addresses trusted to send CF-Connecting-IP
-# (config/apache/remoteip.conf), space-separated; the on-premises cluster's pod subnet
-# (russetleaf-infra envs/onprem, pod_subnet), to be confirmed on the cluster as the
-# source address of the gateway's requests. The chart overrides it where that differs.
-# PENDING the operator: this default is a trust boundary, put as decision 4 of the
-# step 7.9 spec (russetleaf-docs pull request #597); it may change with the answer.
+# (config/apache/remoteip.conf), space-separated. The on-premises cluster's pod subnet
+# (russetleaf-infra envs/onprem, pod_subnet) is only a placeholder. PENDING the
+# operator: this default is a trust boundary, decision 4 of the step 7.9 spec
+# (docs/specs/phase-1/7.9-crowdsec.md on russetleaf-docs main), whose recommended
+# option, B, sets it to 127.0.0.1/32 (loopback only), so no pod's header is trusted.
 ENV APACHE_RUN_USER=wordpress \
   APACHE_RUN_GROUP=wordpress \
   APACHE_MAX_REQUEST_WORKERS=10 \
