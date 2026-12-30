@@ -7,6 +7,7 @@ parameters:
         - wp-content/db.php
         - wp-content/mu-plugins/russetleaf-loader.php
         - wp-content/mu-plugins/comment-cleanup
+        - wp-content/mu-plugins/comment-privacy
         - wp-content/mu-plugins/erasure-log
         - wp-content/mu-plugins/harden-users
         - wp-content/mu-plugins/lock-site-editor

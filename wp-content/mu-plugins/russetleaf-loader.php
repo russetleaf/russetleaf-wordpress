@@ -19,6 +19,7 @@ foreach (
 	array(
 		// The project's own.
 		'comment-cleanup/comment-cleanup.php',
+		'comment-privacy/comment-privacy.php',
 		'erasure-log/erasure-log.php',
 		'harden-users/harden-users.php',
 		'lock-site-editor/lock-site-editor.php',

@@ -8,10 +8,8 @@
  */
 
 use PHPUnit\Framework\TestCase;
-use RussetLeaf\Theme;
-
 /**
- * The theme's hooks, the comment form's privacy place, and what its files must not hold.
+ * The theme's hooks, and what its files must not hold.
  */
 final class ThemeTest extends TestCase {
 
@@ -20,20 +18,6 @@ final class ThemeTest extends TestCase {
 	public function test_hooks_are_added(): void {
 		$hooks = $GLOBALS['russetleaf_test_hooks'];
 		$this->assertSame( '__return_false', $hooks['wp_navigation_should_create_fallback'][0][0] );
-		$this->assertSame( 'RussetLeaf\Theme\filter_comment_form_defaults', $hooks['comment_form_defaults'][0][0] );
-	}
-
-	public function test_the_comment_form_is_unchanged_without_a_privacy_page(): void {
-		$defaults = array( 'comment_notes_after' => '<p>after</p>' );
-		$this->assertSame( $defaults, Theme\comment_form_privacy( $defaults, '' ) );
-	}
-
-	public function test_the_privacy_link_goes_under_the_comment_form(): void {
-		$link   = '<a class="privacy-policy-link" href="https://russetleaf.dev/privacy/">Privacy notice</a>';
-		$result = Theme\comment_form_privacy( array( 'comment_notes_after' => '<p>after</p>' ), $link );
-		$this->assertSame( '<p>after</p><p class="rl-comment-privacy">' . $link . '</p>', $result['comment_notes_after'] );
-		$result = Theme\comment_form_privacy( array(), $link );
-		$this->assertSame( '<p class="rl-comment-privacy">' . $link . '</p>', $result['comment_notes_after'] );
 	}
 
 	public function test_the_spec_templates_and_patterns_exist(): void {

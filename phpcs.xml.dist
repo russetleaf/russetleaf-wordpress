@@ -12,6 +12,7 @@
 	<file>wp-content/db.php</file>
 	<file>wp-content/mu-plugins/russetleaf-loader.php</file>
 	<file>wp-content/mu-plugins/comment-cleanup</file>
+	<file>wp-content/mu-plugins/comment-privacy</file>
 	<file>wp-content/mu-plugins/erasure-log</file>
 	<file>wp-content/mu-plugins/harden-users</file>
 	<file>wp-content/mu-plugins/lock-site-editor</file>
