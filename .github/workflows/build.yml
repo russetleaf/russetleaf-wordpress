@@ -16,11 +16,12 @@
 # to the user-defined build steps" (https://slsa.dev/spec/v1.1/levels).
 #
 # Jobs: version (the next v<major>.<minor>.<patch>, spec decision 8); image (build,
-# test, scan, SBOM, VEX) and image-publish (push by digest, sign, SBOM, VEX and
-# provenance attestations, verify); chart (lint, package) and chart-publish (push by
-# digest, sign, verify); release (the tag and the release notes). Every job runs only
-# for refs/heads/main, so a run started from another branch publishes nothing. The
-# caller grants the permissions; each job takes only what it needs.
+# test, scan, SBOM, VEX, the CIS Docker Benchmark report) and image-publish (push by
+# digest, sign, SBOM, VEX and provenance attestations, verify); chart (lint, package)
+# and chart-publish (push by digest, sign, verify); release (the tag and the release
+# notes). Every job runs only for refs/heads/main, so a run
+# started from another branch publishes nothing. The caller grants the permissions;
+# each job takes only what it needs.
 
 name: build
 
@@ -86,6 +87,7 @@ jobs:
       contents: read
     outputs:
       tar-sha256: ${{ steps.save.outputs.tar-sha256 }}
+      evidence-sha256: ${{ steps.cis.outputs.evidence-sha256 }}
       config-digest: ${{ steps.save.outputs.config-digest }}
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -113,6 +115,27 @@ jobs:
           trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
             --vex .vex/merged.openvex.json russetleaf-wordpress:local
           trivy image --scanners secret --exit-code 1 russetleaf-wordpress:local
+      # The CIS Docker Benchmark report on the image being released, kept as evidence
+      # (review finding 6h): a report, not a gate, as on pull requests. It stays a workflow
+      # artifact, kept 90 days, with its SHA-256 beside it and in the job's outputs; whether
+      # it is also published with the release is a decision pending (spec 5.1)
+      - name: CIS Docker Benchmark (report, kept as a workflow artifact)
+        id: cis
+        run: |
+          mkdir -p evidence
+          report="cis-docker-benchmark-wordpress-${VERSION}.json"
+          trivy image --compliance docker-cis-1.6.0 --report summary russetleaf-wordpress:local
+          trivy image --compliance docker-cis-1.6.0 --report all --format json \
+            --output "evidence/${report}" russetleaf-wordpress:local
+          (cd evidence && sha256sum "${report}" >"${report}.sha256")
+          echo "evidence-sha256=$(sha256sum "evidence/${report}" | cut -d ' ' -f 1)" >>"${GITHUB_OUTPUT}"
+          echo "CIS Docker Benchmark report \`${report}\`: SHA-256 \`$(cut -d ' ' -f 1 "evidence/${report}.sha256")\`" >>"${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 90
       - name: Write the SBOM, and save the image for the publish job
         id: save
         run: |

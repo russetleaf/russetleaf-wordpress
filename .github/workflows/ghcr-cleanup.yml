@@ -10,8 +10,9 @@ name: ghcr-cleanup
 
 on:
   schedule:
-    # The 1st of each month at 10:41 UTC (ADR 1062)
-    - cron: "41 10 1 * *"
+    # The 1st of each month at 05:41 New York time (ADR 1062).
+    - cron: "41 5 1 * *"
+      timezone: "America/New_York"
   workflow_dispatch:
 
 permissions:

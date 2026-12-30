@@ -114,7 +114,9 @@ jobs:
             exit 0
           fi
           if [[ -z "${WPSCAN_API_TOKEN}" ]]; then
-            echo "::error::WPSCAN_API_TOKEN is not available to this pull request"
+            # Empty when the repository has no such Actions secret yet, or when the run
+            # comes from a fork or Dependabot, which GitHub gives no secrets
+            echo "::error::WPSCAN_API_TOKEN is empty: the Actions secret is not set (step 5.1's WPScan hand-off), or this run comes from a fork or Dependabot"
             exit 1
           fi
           python3 tools/wpscan_check.py
