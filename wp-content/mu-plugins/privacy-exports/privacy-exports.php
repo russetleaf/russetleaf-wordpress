@@ -2,14 +2,15 @@
 /**
  * Privacy exports: keeps personal-data export files out of the media bucket's uploads/
  * prefix, the only prefix the media distribution may read (Phase 1 step 5.2, finding 12c,
- * decision 8, PENDING the operator's answer).
+ * decision 8, answered A on 2026-12-29).
  *
  * WordPress writes each export zip to wp_privacy_exports_dir(), by default
  * "<upload basedir>/wp-personal-data-exports/", which with S3-Uploads is
  * s3://<bucket>/uploads/wp-personal-data-exports/, readable through
  * https://media.<site>/uploads/... and cached by CloudFront.
  *
- * Setting: RUSSETLEAF_PRIVACY_EXPORTS, with no default, since decision 8 is pending:
+ * Setting: RUSSETLEAF_PRIVACY_EXPORTS, with no default (decision 8 was answered A, bucket-root,
+ * which each site's values set):
  *   bucket-root  (option A) the exports move to s3://<bucket>/wp-personal-data-exports/,
  *                at the bucket's root, through WordPress's own filters
  *                (wp_privacy_exports_dir and wp_privacy_exports_url), so the distribution
@@ -35,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
 
 const FOLDER = 'wp-personal-data-exports/';
 
-const UNSET_MESSAGE = 'Personal-data exports are off: RUSSETLEAF_PRIVACY_EXPORTS is not set to bucket-root or uploads (step 5.2, decision 8 pending).';
+const UNSET_MESSAGE = 'Personal-data exports are off: RUSSETLEAF_PRIVACY_EXPORTS is not set to bucket-root or uploads (step 5.2, decision 8).';
 
 /**
  * The location setting: bucket-root or uploads, or an empty string when the variable is

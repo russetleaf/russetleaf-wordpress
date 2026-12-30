@@ -160,7 +160,7 @@ The WordPress container's environment: settings as variables, secrets as files (
 - name: RUSSETLEAF_FORCE_HTTPS
   value: {{ .Values.site.forceHttps | toString | quote }}
 - name: RUSSETLEAF_PRIVACY_EXPORTS
-  value: {{ required "privacyExports.location must be set, to bucket-root or uploads: step 5.2's decision 8 (where personal-data exports are kept) is pending, so the chart has no default" .Values.privacyExports.location | quote }}
+  value: {{ required "privacyExports.location must be set, to bucket-root or uploads: step 5.2's decision 8 (where personal-data exports are kept) was answered A, bucket-root, and the chart keeps no default" .Values.privacyExports.location | quote }}
 {{- end -}}
 
 {{/* The WordPress container's mounts: the secrets as files, the CA, the writable paths. */}}

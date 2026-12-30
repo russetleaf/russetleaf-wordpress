@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the privacy-exports must-use plugin (step 5.2, decision 8, pending).
+ * Tests for the privacy-exports must-use plugin (step 5.2, decision 8, answered A).
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *

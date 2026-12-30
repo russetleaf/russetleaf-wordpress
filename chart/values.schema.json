@@ -86,7 +86,7 @@
         },
         "environmentType": { "type": "string", "enum": ["local", "development", "staging", "production"] },
         "forceHttps": {
-          "description": "Rendered as RUSSETLEAF_FORCE_HTTPS: true sets HTTPS on and FORCE_SSL_ADMIN (step 5.2 decision 9B); false only for plain-HTTP test sites.",
+          "description": "Rendered as RUSSETLEAF_FORCE_HTTPS: true sets HTTPS on and FORCE_SSL_ADMIN (step 5.2's X-Forwarded-Proto decision, answered B on 2026-12-28); false only for plain-HTTP test sites.",
           "type": "boolean"
         },
         "title": { "type": "string", "minLength": 1 }
@@ -188,13 +188,13 @@
       }
     },
     "privacyExports": {
-      "description": "Where personal-data exports are written (spec 5.2, decision 8, pending): bucket-root (8A) or uploads (8B). No default: location is required until decision 8 is answered, so a site's values must set it.",
+      "description": "Where personal-data exports are written (spec 5.2, decision 8, answered A on 2026-12-29: bucket-root): bucket-root (8A) or uploads (8B). No default: location is required, so a site's values must set it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["location"],
       "properties": {
         "location": {
-          "description": "Required while spec 5.2's decision 8 is pending: bucket-root (8A) or uploads (8B).",
+          "description": "Required; spec 5.2's decision 8 was answered A on 2026-12-29 (bucket-root): bucket-root (8A) or uploads (8B).",
           "type": "string",
           "enum": ["bucket-root", "uploads"]
         }

@@ -127,7 +127,7 @@ tests:
             name: DISABLE_WP_CRON
             value: "true"
 
-  - it: always counts the site as HTTPS by default (decision 9B)
+  - it: always counts the site as HTTPS by default (step 5.2's X-Forwarded-Proto decision, answered B)
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -145,7 +145,7 @@ tests:
             name: RUSSETLEAF_FORCE_HTTPS
             value: "false"
 
-  - it: passes the site's personal-data exports location to the image (decision 8)
+  - it: passes the site's personal-data exports location to the image (step 5.2's decision 8, answered A)
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -153,7 +153,7 @@ tests:
             name: RUSSETLEAF_PRIVACY_EXPORTS
             value: bucket-root
 
-  - it: refuses to render without a personal-data exports location, while decision 8 is pending
+  - it: refuses to render without a personal-data exports location (step 5.2's decision 8, answered A, keeps no chart default)
     set:
       privacyExports.location: null
     asserts:
