@@ -187,19 +187,6 @@
         "fromName": { "type": "string" }
       }
     },
-    "privacyExports": {
-      "description": "Where personal-data exports are written (spec 5.2, decision 8, answered A on 2026-12-29: bucket-root): bucket-root (8A) or uploads (8B). No default: location is required, so a site's values must set it.",
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["location"],
-      "properties": {
-        "location": {
-          "description": "Required; spec 5.2's decision 8 was answered A on 2026-12-29 (bucket-root): bucket-root (8A) or uploads (8B).",
-          "type": "string",
-          "enum": ["bucket-root", "uploads"]
-        }
-      }
-    },
     "replicaCount": { "type": "integer", "minimum": 1, "maximum": 4 },
     "placement": {
       "type": "object",

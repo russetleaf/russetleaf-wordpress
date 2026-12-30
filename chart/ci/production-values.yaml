@@ -12,10 +12,6 @@ install:
 media:
   bucket: rl-ci-media-test
   bucketUrl: https://media.example.com
-# A value for the checks only, since the chart has none (decision 8, answered A on
-# 2026-12-29); the on-premises overlay sets bucket-root.
-privacyExports:
-  location: bucket-root
 exporter:
   image:
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

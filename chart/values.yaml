@@ -114,17 +114,6 @@ mail:
   from: ""
   fromName: ""
 
-# Where personal-data exports are written (spec decision 8, finding 12c). location has
-# no default: decision 8 was answered A (bucket-root) on 2026-12-29, and the chart
-# still refuses to render until a site's
-# values set it (values.schema.json requires it), and the must-use plugin
-# privacy-exports writes no export without it.
-#   bucket-root  (8A) the plugin moves them to <bucket>/wp-personal-data-exports/,
-#                outside the uploads/ prefix, which the media distribution cannot read
-#   uploads      (8B) WordPress's default, <bucket>/uploads/wp-personal-data-exports/,
-#                which relies on a Deny in the bucket policy instead
-privacyExports: {}
-
 replicaCount: 2
 
 # Two replicas, one on each node role (role=main is rl-onprem-cp03, role=secondary is

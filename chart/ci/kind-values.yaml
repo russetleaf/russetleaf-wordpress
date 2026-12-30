@@ -20,9 +20,6 @@ media:
   bucket: rl-ci-media-test
   bucketUrl: http://moto:5000/rl-ci-media-test
   endpoint: http://moto:5000
-# A value for the test only, since the chart has none (decision 8, answered A).
-privacyExports:
-  location: bucket-root
 mail:
   enabled: false
 replicaCount: 1
