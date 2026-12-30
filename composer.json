@@ -15,6 +15,7 @@
     ],
     "require": {
         "php": "~8.5.0",
+        "aws/aws-sdk-php": "^3.415.6",
         "composer/installers": "^2.4",
         "humanmade/s3-uploads": "^3.0.14",
         "open-telemetry/exporter-otlp": "^1.8",

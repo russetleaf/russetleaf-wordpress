@@ -26,6 +26,7 @@ What is in it:
 | `mu-plugins/s3-endpoint/` | Points S3-Uploads at a test endpoint (Moto) when `S3_UPLOADS_ENDPOINT` is set |
 | `mu-plugins/security-headers/` | The Content-Security-Policy in report-only mode, X-Content-Type-Options, X-Frame-Options, Referrer-Policy and Permissions-Policy (HSTS is set at the edge) |
 | `mu-plugins/smtp-ses/` | WordPress's mail through the SES SMTP endpoint with STARTTLS, the credentials from files |
+| `mu-plugins/summary-queue/` | Sends `{"post_id": ...}` to the summary queue in SQS when a post is published or its title or text changes (skipping other updates is pending the operator in the step 1.4 spec), with the W3C `traceparent` as a message attribute when tracing is on; registers no hook unless `SUMMARY_QUEUE_URL` is set (Phase 2 step 1.4) |
 | `mu-plugins/trace-ids/` | Adds the active span's trace and span IDs to PHP's log lines, when tracing is on |
 | `mu-plugins/xmlrpc-off/` | Turns XML-RPC off inside WordPress, as well as at the edge |
 | `www/` | Served by Apache outside WordPress: `/healthz`, `/.well-known/security.txt`, and the metrics endpoint |
@@ -49,6 +50,9 @@ Secrets are read from files, everything else from environment variables. Each `*
 | Media bucket, region and URL | `S3_UPLOADS_BUCKET`, `S3_UPLOADS_REGION`, `S3_UPLOADS_BUCKET_URL` | none, `us-east-1`, none (`https://media.russetleaf.dev` on premises) |
 | Media access key | `S3_UPLOADS_KEY_FILE`, `S3_UPLOADS_SECRET_FILE` | none |
 | A test S3 endpoint (Moto) | `S3_UPLOADS_ENDPOINT` | unset in production |
+| Summary queue URL and region (unset turns the summary-queue plugin off) | `SUMMARY_QUEUE_URL`, `SUMMARY_QUEUE_REGION` | none, `us-east-1` |
+| Summary queue access key (its scope pending step 1.2's decision 7); unset, a pod role when one is configured (EKS Pod Identity or IRSA), through those two providers only, otherwise nothing is sent; never the SDK's default chain (environment keys, shared files, instance metadata); pending the step 1.4 spec's decision 2 | `SUMMARY_QUEUE_KEY_FILE`, `SUMMARY_QUEUE_SECRET_FILE` | none |
+| A test SQS endpoint (the ci stand-in, which one pending step 1.2's decision 2) | `SUMMARY_QUEUE_ENDPOINT` | unset in production |
 | SMTP endpoint and port (unset turns the SMTP plugin off) | `WORDPRESS_SMTP_HOST`, `WORDPRESS_SMTP_PORT` | none, `587` |
 | SMTP credentials | `WORDPRESS_SMTP_USER_FILE`, `WORDPRESS_SMTP_PASSWORD_FILE` | none |
 | Sender address and name | `WORDPRESS_MAIL_FROM`, `WORDPRESS_MAIL_FROM_NAME` | WordPress's own |
