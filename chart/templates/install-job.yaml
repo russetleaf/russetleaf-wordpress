@@ -13,6 +13,9 @@ exists before WordPress is installed; a failed install stops the sync before it.
   in the database; never `--hard`, which would "update `.htaccess` rules as well", since
   the image's Apache site holds WordPress's rules itself (AllowOverride None) on a
   read-only root filesystem.
+- With oidc on, on every sync: the plugin OpenID Connect Generic Client activated when
+  it is not active, then `wp rewrite flush` (step 5.8), so a fresh database gets it and
+  an active plugin is left alone.
 - `--quiet` keeps WP-CLI from printing the generated administrator password, and
   `--skip-email` from mailing it, so it is in no log and no mailbox: nobody knows it, and
   the operator sets a temporary one by hand until Google sign-in (step 5.8).
@@ -70,6 +73,16 @@ spec:
               else
                 echo "The permalink structure is already ${RUSSETLEAF_PERMALINK_STRUCTURE}"
               fi
+              {{- if .Values.oidc.enabled }}
+              # Every sync with oidc on: the sign-in plugin active (step 5.8), then the
+              # rewrite rules flushed for any route it registers
+              if wp plugin is-active daggerhart-openid-connect-generic; then
+                echo "OpenID Connect Generic Client is already active"
+              else
+                wp plugin activate daggerhart-openid-connect-generic
+                wp rewrite flush
+              fi
+              {{- end }}
           env:
             {{- include "russetleaf-wordpress.env" . | nindent 12 }}
             - name: RUSSETLEAF_SITE_TITLE
