@@ -40,6 +40,8 @@ FROM base AS downloads
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 WORKDIR /downloads
+# PENDING step 5.1 decision 17 (russetleaf-docs #699): the rds-global-bundle.pem download
+# and its checksum below, copied into the image further down.
 RUN curl -fsSL -o pie.phar https://github.com/php/pie/releases/download/1.6.4/pie.phar \
   && curl -fsSL -o wp-cli.phar https://github.com/wp-cli/wp-cli/releases/download/v3.0.1/wp-cli-3.0.1.phar \
   && curl -fsSL -o rds-global-bundle.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem \
@@ -156,9 +158,9 @@ COPY --from=downloads --chmod=0755 /downloads/wp-cli.phar /usr/local/bin/wp
 # AWS's RDS CA bundle (improvement I1-45), owned by root and readable by all, for a
 # connection straight to an RDS instance on aws.russetleaf.dev; on premises the internal
 # CA stays the default. WORDPRESS_DB_SSL_CA is set by Phase 3 step 3.1's overlay when
-# built (not yet specified); the image's bundle is pending step 5.1 decision 17
-# (russetleaf-docs #699). AWS's page notes that RDS Proxy uses ACM certificates rather
-# than this bundle.
+# built (not yet specified). PENDING step 5.1 decision 17 (russetleaf-docs #699): whether
+# the image carries this bundle now or from Phase 3. AWS's page notes that RDS Proxy
+# uses ACM certificates rather than this bundle.
 COPY --from=downloads --chown=0:0 --chmod=0644 /downloads/rds-global-bundle.pem /etc/russetleaf/rds/global-bundle.pem
 
 # Apache: the object-cache drop-in placed now (wp redis enable would write to
