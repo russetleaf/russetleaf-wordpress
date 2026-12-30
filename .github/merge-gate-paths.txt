@@ -3,6 +3,10 @@
 # The merge gate's production paths for russetleaf-wordpress (merge-gate decision 6, option A,
 # answered by the operator 2026-12-30; docs/specs/phase-1/agent-merge-gate.md in
 # russetleaf-docs): the image, the chart and the workflows that build, release and gate them.
+# Under merge-gate decision 15, option A (answered by the operator 2026-12-30), the list also
+# gates the logo (/brand/), the accepted vulnerabilities (/.vex/), the Trivy exceptions
+# (/.trivyignore, /.trivyignore.yaml) and the two tools the gate runs
+# (/tools/check_merge_gate.py, /tools/claude_guard_hook.py).
 #
 # tools/check_merge_gate.py reads this file from the pull request's base branch through the
 # GitHub API, never from the pull request itself. A pull request that changes any file matching
