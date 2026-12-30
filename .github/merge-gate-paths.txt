@@ -1,0 +1,48 @@
+# This program is licensed under the terms of the GNU General Public License v3.0.
+#
+# The merge gate's production paths for russetleaf-wordpress (merge-gate decision 6, option A,
+# answered by the operator 2026-12-30; docs/specs/phase-1/agent-merge-gate.md in
+# russetleaf-docs): the image, the chart and the workflows that build, release and gate them.
+#
+# tools/check_merge_gate.py reads this file from the pull request's base branch through the
+# GitHub API, never from the pull request itself. A pull request that changes any file matching
+# a pattern below is a production change (ADR 1063), whatever its body says; a filled Change
+# section can add production, never remove it. The patterns are a subset of .gitignore form,
+# set out in the tool's docstring ("The paths list"): a leading `/` anchors a pattern to the
+# root, a trailing `/` matches a folder, `*`, `?` and `**` work, and `!` negates, the last
+# matching pattern deciding. Every pattern here is anchored, so a folder of the same name
+# elsewhere is not caught. Paths that do not exist yet on `main` (the image and chart are built
+# on step 5.1's branches) match nothing until they land.
+# The file is on its own list, so a change to it needs the operator's approval.
+
+# This list itself.
+/.github/merge-gate-paths.txt
+
+# The image: its build file and context filter, the PHP dependencies, the configuration, the
+# WordPress content (the db.php drop-in, the must-use plugins and the theme), the files served
+# from the web root, and the logo copied into the theme at build time.
+/Dockerfile
+/.dockerignore
+/composer.json
+/composer.lock
+/config/
+/wp-content/
+/www/
+/brand/
+
+# What decides whether a scanned image ships: the accepted vulnerabilities (OpenVEX) and the
+# Trivy exceptions.
+/.vex/
+/.trivyignore
+/.trivyignore.yaml
+
+# The Helm chart.
+/chart/
+
+# The workflows (build, release, rebuild, the pull-request checks) and everything else GitHub
+# reads from this folder.
+/.github/
+
+# The code the merge gate runs: the gate and the guard hook it imports.
+/tools/check_merge_gate.py
+/tools/claude_guard_hook.py
