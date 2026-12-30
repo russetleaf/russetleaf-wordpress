@@ -64,7 +64,8 @@ jobs:
             helm lint --strict chart --values "${values}"
           done
           ct lint --charts chart --validate-maintainers=false --check-version-increment=false
-          helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0
+          # helm-unittest v1.3.0, pinned by its commit, since a tag can be moved.
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version 54dc6c670c07d347ac9bdfa5043be5697285de09
           helm unittest chart
           mkdir -p rendered
           helm template wordpress chart --namespace wordpress --values chart/ci/production-values.yaml >rendered/production.yaml
