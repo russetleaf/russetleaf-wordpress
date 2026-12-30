@@ -1,43 +1,48 @@
 # Instructions for working in `russetleaf-wordpress`
 
-This repo holds The custom WordPress image, its Helm chart, and the project's theme and plugins. These instructions apply to anyone working here, people and coding agents alike; `CLAUDE.md` imports this file so Claude Code reads it at the start of every session. The project's documentation is at [docs.russetleaf.dev](https://docs.russetleaf.dev/), from the [russetleaf-docs](https://github.com/russetleaf/russetleaf-docs) repo, which holds the plans, the architecture decisions (ADRs) and the shared tooling.
+This repo holds the custom WordPress image, its Helm chart, and the project's theme and plugins. These instructions apply to anyone working here, people and coding agents alike; `CLAUDE.md` imports this file so Claude Code reads it at the start of every session. The project's documentation is at [docs.russetleaf.dev](https://docs.russetleaf.dev/), from the [russetleaf-docs](https://github.com/russetleaf/russetleaf-docs) repo, which holds the plans, the architecture decisions (ADRs) and the shared tooling.
 
-## Working in the repo
+**The rules shared by every RussetLeaf repo** (the pull-request workflow, staging only the files touched, recording decisions and deferred work, what the operator decides, security, hand-offs, the bash script and documentation standards, the license line) **live once, in [russetleaf-docs's `AGENTS.md`](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md),** with the agent setup described in `docs/agents/README.md` in that repo; they apply here in full and are not repeated. This file holds only the rules that belong to this repo.
 
-- **Fix related gaps in the same piece of work.** When a change shows that other documents are now outdated, or reveals a small related gap, fix them in the same change rather than leaving them as suggestions for later. Ask first only when the fix needs a decision the operator has not made.
-- **Document at once, never later.** When a decision, procedure or fact that the documentation needs comes up, update the documents in the same session: this repo's `docs/` for what belongs with this repo's code, and `russetleaf-docs` for the plans, ADRs and setup guides. Record deferred work in the phase's [improvements list](https://docs.russetleaf.dev/phase-1-russetleaf-dev/improvements/) and decisions in the plan's [decision log](https://docs.russetleaf.dev/phase-1-russetleaf-dev/plan/#decision-log).
-- **Stage only the files the change touched** (`git add <paths>`, never `git add -A` or `git add .`), and check `git diff --cached` before committing. Commits are signed; the commit message describes everything in it.
-- **Changes reach `main` only through a pull request** whose required checks pass, squash-merged on GitHub; a direct push to `main` is refused ([GitHub organization setup guide](https://docs.russetleaf.dev/phase-1-russetleaf-dev/setup/github-organization/#part-8-protect-main-in-each-repo)). Work on a branch, push it, open the pull request with its body written from the repo's template, `.github/pull_request_template.md` (the summary, the links to the issue and the spec, the Change section for a production change, and each checklist item ticked, or left empty with the reason under it), using `gh pr create --title <title> --body-file <file>` rather than `--fill`, which ignores the template, and merge with `gh pr merge --squash` once `gh pr checks` passes.
-- **Open-source tools by default** ([ADR 1053](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1053-open-source-tools-by-default/)).
-- **Keep private details out of the repo:** no secrets, AWS account or Organization IDs, personal email addresses or phone numbers. Write placeholders, and keep real values in Bitwarden, the project's password manager.
-- **Professional reasons only:** justify decisions on technical, operational, security, cost or compliance grounds.
-- **No judgments of skill levels** (such as "junior", "intermediate" or "advanced") about people or their work in any file.
-- **Ask when an instruction can be read two ways,** before acting on it, rather than choosing a reading.
+## Where this repo's documents go
 
-## Bash scripts
+- This repo's `docs/` and READMEs hold what belongs with its code; `russetleaf-docs` holds the plans, ADRs, setup guides and runbooks. Deferred work goes in the [Phase 1 improvements list](https://docs.russetleaf.dev/phase-1-russetleaf-dev/improvements/) and decisions in the Phase 1 plan's [decision log](https://docs.russetleaf.dev/phase-1-russetleaf-dev/plan/#decision-log).
+- An ADR or another page of the docs site is linked by its address on `docs.russetleaf.dev`; this repo's own documents by relative links.
 
-Every bash script follows the **[bash script standard](https://docs.russetleaf.dev/standards/bash/)** ([ADR 1048](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1048-bash-script-standard/)), without exception and without needing to be asked:
+## The image
 
-- Start from the template in `russetleaf-docs`, [`scripts/templates/script-template.sh`](https://github.com/russetleaf/russetleaf-docs/blob/main/scripts/templates/script-template.sh), and its test.
-- Source `scripts/lib/common.sh` for messages, colors, error and signal handling, and `--verbose` tracing. The library, `scripts/lib/bats-helpers.bash`, `tools/check_bash_style.py` and `tools/claude_bash_hook.py` are identical copies of the ones in `russetleaf-docs`: change them only there, then copy them here. CI fails when a copy differs.
-- **The Claude Code guard hook,** `tools/claude_guard_hook.py`, is a required copy of the one in `russetleaf-docs`, wired as a `PreToolUse` hook on Bash in `.claude/settings.json`: it refuses commands that send Git around the security keys (the GitHub CLI's token, an HTTPS address, a changed credential helper) or read credential caches. A blocked step is stopped and handed to the operator, never rerouted. CI fails if the hook is missing, differs or is not wired ([risk register](https://docs.russetleaf.dev/security/risk-register/), R18).
-- Every script has a bats test at `tests/<name>.bats` next to it. Tests use the isolated PATH and stubs from `scripts/lib/bats-helpers.bash`, and never change the machine they run on.
-- The checks (shellcheck, shfmt `-i 2 -ci`, `tools/check_bash_style.py`, bats) run in pre-commit, in the Claude Code hook after every edit to a shell file, and in CI. Fix what they report; do not disable a check to make it pass, except with a `# shellcheck disable=...` on the one line it applies to and a comment saying why.
-- Anything that mainly processes data is written in Python instead.
+The image is built as the Phase 1 plan's step 5.1 and the design's [image build pipeline](https://docs.russetleaf.dev/phase-1-russetleaf-dev/design/#image-build-pipeline-russetleaf-wordpress-russetleaf-llm-summarizer) set out:
 
-## Documentation
+- Built on the official `wordpress` image, pinned by digest; plugins and themes are pinned in `composer.json` through WPackagist, with `composer.lock` committed and installed with `composer install`, never `update`.
+- WordPress code is kept in `/usr/src/wordpress` at build time and served read-only; the container runs Apache as UID 10033 on port 8080 with a read-only root filesystem, writing only to the `emptyDir` volumes the chart mounts.
+- No download tools or package managers in the final image where practical; container-structure-test checks it.
+- Settings come from environment variables, and the database password from a mounted file (`WORDPRESS_DB_PASSWORD_FILE`), never an environment variable.
+- Accepted vulnerabilities go in OpenVEX statements in `.vex/`, each with its justification and review date; `.trivyignore` holds only secret and misconfiguration findings.
 
-Every Markdown file follows the **[documentation style guide](https://docs.russetleaf.dev/standards/documentation/)** ([ADR 1057](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1057-documentation-style-guide/)), without exception and without needing to be asked. The rules most often needed:
+## The chart
 
-- **Writing style:** third person ("the operator"), no second person, no contractions; instructions in the imperative; present tense.
-- **Structure:** one H1; sentence-case headings; numbered lists only for ordered steps; a language on every code block.
-- **Names are given, never left to the reader,** following the project's [naming convention](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1041-naming-convention/).
-- **References are links:** an ADR or another page of the docs site is linked by its address on `docs.russetleaf.dev`; this repo's own documents by relative links.
-- **Checks:** Vale, `tools/check_doc_style.py` and `tools/check_doc_links.py` run in pre-commit, in the Claude Code hook after every edit to a Markdown file, and in CI, with markdownlint. The doc tools, `.vale.ini`, `.markdownlint-cli2.yaml` and the Vale vocabulary are identical copies of the ones in `russetleaf-docs`: a new word for the vocabulary is added there first, then copied here. CI fails when a copy differs.
+- `chart/` is versioned and released with the image, signed with cosign, and pushed to GHCR by digest. `russetleaf-gitops` supplies only the values.
+- The chart sets the pod security context the Kyverno policies require (non-root, read-only root filesystem, no privilege escalation, dropped capabilities, seccomp `RuntimeDefault`), readiness and liveness probes, the required labels (`app.kubernetes.io/name`, `app.kubernetes.io/part-of`, `env`), and CPU and memory requests with a memory limit and no CPU limit; credentials are mounted as files.
 
-## License
+## PHP
 
-Everything in the repo is licensed under the GNU General Public License v3.0 (`LICENSE`). Every script, library, test and tool carries the line `# This program is licensed under the terms of the GNU General Public License v3.0.` in its header. The exception is the RussetLeaf **name and logo** ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)): reserved, kept only in `brand/` folders, and never copied or inlined anywhere else.
+- The must-use plugins (`mu-plugins/`) and the `db.php` drop-in pass PHP_CodeSniffer with the WordPress Coding Standards and PHPStan in CI; output is escaped, input sanitized, and forms carry nonces.
+- `db.php` builds only the `password` mode of the chart setting `database.auth`; the `iam` mode waits for Phase 3 step 1.6.
+
+## Theme and brand
+
+- The `russetleaf` block theme lives in `themes/russetleaf/` as files, exported with Create Block Theme from a local Docker Compose WordPress; design data is never kept in the database, and the `lock-site-editor` must-use plugin stops template and global-style editing in production ([site design and branding](https://docs.russetleaf.dev/phase-1-russetleaf-dev/design/#site-design-and-branding), [ADR 1025](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1025-site-design-in-git/)).
+- The RussetLeaf name and logo are reserved, not GPL, and kept only in `brand/` ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)): the Dockerfile copies the icons into the theme at build time, and the theme's templates and patterns refer to the logo file and never inline its SVG, so `git grep` finds the logo's SVG markup only under `brand/`.
+
+## Privacy pages
+
+- The privacy notice is a page of the `russetleaf` theme, linked from every footer and from the comment form (Phase 1 plan, step 5.12; [ADR 1036](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1036-compliance-frameworks-and-privacy/)).
+- Anonymous views of the home page and a post set no cookies and load no third-party scripts; a Playwright check in CI fails a change that adds either.
+
+## Copies of the shared tooling
+
+- `scripts/lib/common.sh`, `scripts/lib/bats-helpers.bash`, `tools/check_bash_style.py`, `tools/claude_bash_hook.py`, the doc tools, `.vale.ini`, `.markdownlint-cli2.yaml` and the Vale vocabulary are identical copies of the ones in `russetleaf-docs`: change them only there, then copy them here. CI fails when a copy differs.
+- **The Claude Code guard hook,** `tools/claude_guard_hook.py`, is a required copy of the one in `russetleaf-docs`, wired as a `PreToolUse` hook on Bash in `.claude/settings.json`. CI fails if the hook is missing, differs or is not wired ([risk register](https://docs.russetleaf.dev/security/risk-register/), R18).
 
 ## Checks before finishing
 
@@ -45,7 +50,7 @@ Run these, and fix anything they report:
 
 ```bash
 pre-commit run --all-files
-docker run --rm -v "$PWD":/workdir davidanson/markdownlint-cli2:v0.14.0
+sudo docker run --rm -v "$PWD":/workdir davidanson/markdownlint-cli2:v0.14.0
 ```
 
-Install the hooks once per clone with `pre-commit install`, and Vale's style package with `vale sync`.
+A coding agent, which never runs `sudo`, relies on CI's markdownlint job instead. Install the hooks once per clone with `pre-commit install`, and Vale's style package with `vale sync`.
