@@ -4,6 +4,11 @@ This repo holds the custom WordPress image, its Helm chart, and the project's th
 
 **The rules shared by every RussetLeaf repo** (the pull-request workflow, staging only the files touched, recording decisions and deferred work, what the operator decides, security, hand-offs, the bash script and documentation standards, the license line) **live once, in [russetleaf-docs's `AGENTS.md`](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md),** with the agent setup described in `docs/agents/README.md` in that repo; they apply here in full and are not repeated. This file holds only the rules that belong to this repo.
 
+## Working in the repo
+
+- **Document at once, never later.** When a decision, procedure or fact that the documentation needs comes up, update the documents in the same session, as below.
+- **A blocked step is stopped and handed to the operator, never rerouted.** The guard hook (under "Copies of the shared tooling") refuses commands that send Git around the security keys (the GitHub CLI's token, an HTTPS address, a changed credential helper) or read credential caches; when it refuses a command, the step stops there and goes to the operator.
+
 ## Where this repo's documents go
 
 - This repo's `docs/` and READMEs hold what belongs with its code; `russetleaf-docs` holds the plans, ADRs, setup guides and runbooks. Deferred work goes in the [Phase 1 improvements list](https://docs.russetleaf.dev/phase-1-russetleaf-dev/improvements/) and decisions in the Phase 1 plan's [decision log](https://docs.russetleaf.dev/phase-1-russetleaf-dev/plan/#decision-log).
@@ -21,10 +26,14 @@ The image is built as the Phase 1 plan's step 5.1 and the design's [image build 
 
 ## The chart
 
+As the design's [WordPress image and Helm chart](https://docs.russetleaf.dev/phase-1-russetleaf-dev/design/#wordpress-image-and-helm-chart) and the Phase 1 plan's step 5.1 set out:
+
 - `chart/` is versioned and released with the image, signed with cosign, and pushed to GHCR by digest. `russetleaf-gitops` supplies only the values.
 - The chart sets the pod security context the Kyverno policies require (non-root, read-only root filesystem, no privilege escalation, dropped capabilities, seccomp `RuntimeDefault`), readiness and liveness probes, the required labels (`app.kubernetes.io/name`, `app.kubernetes.io/part-of`, `env`), and CPU and memory requests with a memory limit and no CPU limit; credentials are mounted as files.
 
 ## PHP
+
+As the design's [image build pipeline](https://docs.russetleaf.dev/phase-1-russetleaf-dev/design/#image-build-pipeline-russetleaf-wordpress-russetleaf-llm-summarizer) and the Phase 1 plan's step 5.1 set out:
 
 - The must-use plugins (`mu-plugins/`) and the `db.php` drop-in pass PHP_CodeSniffer with the WordPress Coding Standards and PHPStan in CI; output is escaped, input sanitized, and forms carry nonces.
 - `db.php` builds only the `password` mode of the chart setting `database.auth`; the `iam` mode waits for Phase 3 step 1.6.
@@ -42,7 +51,7 @@ The image is built as the Phase 1 plan's step 5.1 and the design's [image build 
 ## Copies of the shared tooling
 
 - `scripts/lib/common.sh`, `scripts/lib/bats-helpers.bash`, `tools/check_bash_style.py`, `tools/claude_bash_hook.py`, the doc tools, `.vale.ini`, `.markdownlint-cli2.yaml` and the Vale vocabulary are identical copies of the ones in `russetleaf-docs`: change them only there, then copy them here. CI fails when a copy differs.
-- **The Claude Code guard hook,** `tools/claude_guard_hook.py`, is a required copy of the one in `russetleaf-docs`, wired as a `PreToolUse` hook on Bash in `.claude/settings.json`. CI fails if the hook is missing, differs or is not wired ([risk register](https://docs.russetleaf.dev/security/risk-register/), R18).
+- **The Claude Code guard hook,** `tools/claude_guard_hook.py`, is a required copy of the one in `russetleaf-docs`, wired as a `PreToolUse` hook on Bash in `.claude/settings.json`: it refuses commands that send Git around the security keys (the GitHub CLI's token, an HTTPS address, a changed credential helper) or read credential caches. CI fails if the hook is missing, differs or is not wired ([risk register](https://docs.russetleaf.dev/security/risk-register/), R18).
 
 ## Checks before finishing
 
