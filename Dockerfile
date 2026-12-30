@@ -154,9 +154,11 @@ COPY www/ /opt/russetleaf/www/
 COPY --from=downloads --chmod=0755 /downloads/wp-cli.phar /usr/local/bin/wp
 
 # AWS's RDS CA bundle (improvement I1-45), owned by root and readable by all, for a
-# connection straight to an RDS instance on aws.russetleaf.dev (WORDPRESS_DB_SSL_CA names
-# it there); on premises the internal CA stays the default. AWS's page notes that RDS
-# Proxy uses ACM certificates rather than this bundle.
+# connection straight to an RDS instance on aws.russetleaf.dev; on premises the internal
+# CA stays the default. WORDPRESS_DB_SSL_CA is set by Phase 3 step 3.1's overlay when
+# built (not yet specified); the image's bundle is pending step 5.1 decision 17
+# (russetleaf-docs #699). AWS's page notes that RDS Proxy uses ACM certificates rather
+# than this bundle.
 COPY --from=downloads --chown=0:0 --chmod=0644 /downloads/rds-global-bundle.pem /etc/russetleaf/rds/global-bundle.pem
 
 # Apache: the object-cache drop-in placed now (wp redis enable would write to
