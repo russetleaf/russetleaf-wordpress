@@ -28,7 +28,6 @@
 		<li><strong>Commenters:</strong> the name, email address and website given in the comment form, and the IP address and user agent the comment arrived from. Purpose: publishing comments and moderating them against spam and abuse. Legal basis: legitimate interests, running a discussion under each post. A name and an email address are required to comment; the email address is never published. Every comment is held until it is approved, and no email about comments is sent anywhere.</li>
 		<li><strong>The commenter cookies:</strong> only when a commenter ticks the comment form's box, WordPress sets three cookies that remember the name, email address and website for the next comment. Legal basis: consent, which can be withdrawn at any time by clearing the site's cookies in the browser, without affecting the lawfulness of processing based on consent before its withdrawal.</li>
 		<li><strong>Administrators:</strong> the Google Account used to sign in to the site's administration, and an audit record of their actions. Legal basis: legitimate interests, controlling who changes the site.</li>
-		<!-- PENDING the operator: the legal basis below answers step 5.12 decision 7 (russetleaf-docs, docs/specs/phase-1/5.12-compliance-and-privacy.md), not yet decided. -->
 		<li><strong>Privacy requests:</strong> the email correspondence of a request, and for an erasure a keyed hash of the email address (see "The erasure log" below). Legal basis: legitimate interests, answering the request and keeping it answered, as the site's own policy (see "How the GDPR applies" below).</li>
 	</ul>
 	<!-- /wp:list -->
@@ -48,7 +47,6 @@
 		<li>Database backups: about 60 days, plus monthly copies kept for 12 months, and copies outside AWS kept for up to 35 days. A backup cannot be changed before it expires, so data removed by an erasure stays in backups until they expire, is never used from them for anything else, and is erased again if a backup is ever restored.</li>
 		<li>Administrators' audit records: 1 year.</li>
 		<li>Privacy requests and their correspondence: as long as needed to show that the request was answered.</li>
-		<!-- PENDING the operator: the retention below answers step 5.12 decision 8 (russetleaf-docs, docs/specs/phase-1/5.12-compliance-and-privacy.md), not yet decided. -->
 		<li>The erasure log: as long as any backup taken before the erasure exists, so at most 12 months after the erasure.</li>
 	</ul>
 	<!-- /wp:list -->
