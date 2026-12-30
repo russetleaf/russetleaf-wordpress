@@ -56,6 +56,9 @@
         "sort-packages": true
     },
     "extra": {
+        "russetleaf-pending": {
+            "open-telemetry/opentelemetry-auto-redis": "PENDING step 5.1 decision 16 (russetleaf-docs #785): dev-main, unreleased code pinned by composer.lock, until the operator answers"
+        },
         "installer-paths": {
             "wp-content/mu-plugins/{$name}/": [
                 "humanmade/s3-uploads",
