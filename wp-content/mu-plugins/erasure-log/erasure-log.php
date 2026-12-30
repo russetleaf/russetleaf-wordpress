@@ -27,10 +27,11 @@
  * surrounding white space, at RUSSETLEAF_ERASURE_LOG_KEY_FILE (default
  * /etc/russetleaf/erasure-log-key/key). Both can be given with --log and --key-file.
  *
- * PENDING 5.12 decision 8 / key-rotation brief: an entry is a bare hash, with no erasure
- * date (so entries past the 12-month retention the privacy notice states cannot be
- * pruned) and no key version (so a rotated key would orphan earlier entries). The format
- * changes once those decisions are answered (docs/theme-design.md, pending answers).
+ * PENDING 5.12 decision 8: an entry is a bare hash, with no erasure date, so entries
+ * past the 12-month retention the privacy notice states cannot be pruned.
+ * PENDING 5.12 decision 4, the HMAC key's lifetime and rotation: an entry has no key
+ * version, so a rotated key would orphan earlier entries. The format changes once those
+ * decisions are answered (docs/theme-design.md, pending answers).
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -86,8 +87,9 @@ function parse_key( string $content ): ?string {
  * is not a 64-character hexadecimal entry, a blank line or a comment is an error, so a
  * damaged log is never applied in part.
  *
- * PENDING 5.12 decision 8 / key-rotation brief: no erasure date, pruning or key version
- * is parsed yet; see the file header.
+ * PENDING 5.12 decision 8: no erasure date or pruning is parsed yet.
+ * PENDING 5.12 decision 4, the HMAC key's lifetime and rotation: no key version is
+ * parsed yet. See the file header.
  *
  * @param string $content The log file's content.
  * @return array<string, true>

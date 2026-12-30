@@ -32,12 +32,12 @@ Two lines of `wp-content/themes/russetleaf/templates/privacy-policy.html` state 
 | 31 | `<li><strong>Privacy requests:</strong>`, the legal basis for privacy requests ("Legal basis: legitimate interests, answering the request and keeping it answered") | Step 5.12 decision 7 |
 | 50 | `<li>The erasure log:`, the erasure log's retention ("as long as any backup taken before the erasure exists, so at most 12 months after the erasure") | Step 5.12 decision 8 |
 
-The erasure log's code, `wp-content/mu-plugins/erasure-log/erasure-log.php`, does not yet match these answers: its log format (the file header) and `parse_log()` accept bare hexadecimal entries only. Each gap is marked `PENDING 5.12 decision 8 / key-rotation brief` in the code, and is built, and its row here removed, once its decision is answered.
+The erasure log's code, `wp-content/mu-plugins/erasure-log/erasure-log.php`, does not yet match these answers: its log format (the file header) and `parse_log()` accept bare hexadecimal entries only. Each gap is marked `PENDING` in the code with its decision, as in the table below, and is built, and its row here removed, once its decision is answered.
 
 | Gap | What the code lacks | Decision, pending the operator |
 |---|---|---|
 | Retention | An erasure date on each entry, and the pruning of entries older than the retention the notice states (12 months) | Step 5.12 decision 8 |
-| Key rotation | A key-version field on each entry, so entries made with an earlier key stay usable after the key is rotated | The key-rotation brief |
+| Key rotation | A key-version field on each entry, so entries made with an earlier key stay usable after the key is rotated | Step 5.12 decision 4, the HMAC key's lifetime and rotation |
 
 ## Part 1: Start the design setup
 
