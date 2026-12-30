@@ -1,6 +1,7 @@
 <?php
 /**
- * Tests for the privacy-settings must-use plugin (step 5.12, decisions 3A and 6A).
+ * Tests for the privacy-settings must-use plugin (step 5.12, decision 9 option A, pending the
+ * operator in russetleaf-docs #525).
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *

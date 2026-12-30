@@ -1,8 +1,11 @@
 <?php
 /**
  * Privacy settings: the Discussion settings that keep commenters' and visitors' data at
- * home, fixed in the image rather than in the database (Phase 1 step 5.12, decisions 3A
- * and 6A).
+ * home, fixed in the image rather than in the database (Phase 1 step 5.12).
+ *
+ * PENDING: fixing these settings in code with pre_option_* filters is option A of the
+ * 5.12 spec's decision 9, which waits on the operator (russetleaf-docs #525); this plugin
+ * changes if the operator answers otherwise.
  *
  * Each setting is answered by its pre_option_<name> filter, so the value the code reads
  * is always the one below, whatever the database holds, in every environment (production,
