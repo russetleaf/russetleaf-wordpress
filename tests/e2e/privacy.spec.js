@@ -92,8 +92,11 @@ test.describe('the check fails', () => {
     });
     await page.goto('/', { waitUntil: 'networkidle' });
     const found = await findings(page, urls);
-    expect(found).toContain('local storage holds 1 item(s)');
-    expect(found).toContain('session storage holds 1 item(s)');
+    // At least one item, not exactly one: the page may write its own item as well (on this
+    // base, session storage already holds one before the script's), and the check only
+    // needs to report that storage was written.
+    expect(found).toContainEqual(expect.stringMatching(/^local storage holds [1-9]\d* item\(s\)$/));
+    expect(found).toContainEqual(expect.stringMatching(/^session storage holds [1-9]\d* item\(s\)$/));
     expect(found).toContain('IndexedDB database: rl-e2e');
   });
 
