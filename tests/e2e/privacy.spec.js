@@ -83,7 +83,15 @@ test.describe('the check fails', () => {
     expect(await findings(page, urls)).toContainEqual(expect.stringMatching(/^cookie set: rl_e2e_tracker /));
   });
 
-  test('on a script that writes browser storage', async ({ page }) => {
+  test('on a script that writes browser storage', async ({ context, page }) => {
+    // The page's own session-storage items, read first in a tab of its own (session
+    // storage belongs to one tab): on this base the page already writes one, so the
+    // injected write is proved only by a count of exactly one more.
+    const probe = await context.newPage();
+    await probe.goto('/', { waitUntil: 'networkidle' });
+    const baseline = await probe.evaluate(() => window.sessionStorage.length);
+    await probe.close();
+
     const urls = recordRequests(page);
     await page.addInitScript(() => {
       window.localStorage.setItem('rl_e2e', '1');
@@ -92,11 +100,10 @@ test.describe('the check fails', () => {
     });
     await page.goto('/', { waitUntil: 'networkidle' });
     const found = await findings(page, urls);
-    // At least one item, not exactly one: the page may write its own item as well (on this
-    // base, session storage already holds one before the script's), and the check only
-    // needs to report that storage was written.
     expect(found).toContainEqual(expect.stringMatching(/^local storage holds [1-9]\d* item\(s\)$/));
-    expect(found).toContainEqual(expect.stringMatching(/^session storage holds [1-9]\d* item\(s\)$/));
+    expect(found, "the injected item on top of the page's own").toContain(
+      `session storage holds ${baseline + 1} item(s)`,
+    );
     expect(found).toContain('IndexedDB database: rl-e2e');
   });
 
