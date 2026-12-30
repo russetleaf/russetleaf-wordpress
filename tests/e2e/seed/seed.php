@@ -7,13 +7,15 @@
  *
  * It deletes every post, page, attachment and comment, then creates the same content on
  * every run: four posts with fixed dates in the category "Notes"
- * (rl-e2e-notes), the newest (rl-e2e-newest-post) with a featured image and an image in
- * its text, both drawn here with GD, so a screenshot changes only when the theme does
+ * (rl-e2e-notes), the oldest (rl-e2e-first-post) open for comments and with an approved
+ * comment for step 5.12's privacy check, the newest (rl-e2e-newest-post) with a featured
+ * image and an image in its text, both drawn here with GD, so a screenshot changes only when the theme does
  * and no image file is kept in the repo. It also lets the browser read Moto's test
  * bucket without signing (a bucket policy). It refuses to run unless
  * WP_ENVIRONMENT_TYPE is "local", as only the Compose site sets it.
  *
- * No page is created: Twenty Twenty-Five's header then lists pages through the Page List
+ * No page is created, except the privacy page under the project's own theme (step 5.12):
+ * Twenty Twenty-Five's header then lists pages through the Page List
  * block nested in the Navigation block's list (<ul> inside <ul>), which axe-core reports
  * as a serious "list" violation, a fault of the bundled theme that step 5.10's theme
  * replaces; the step 5.10 theme's navigation is checked by the same test.
@@ -199,8 +201,9 @@ $russetleaf_older = array(
 	array( 'rl-e2e-second-post', 'Backups that restore', '2026-01-03 09:00:00' ),
 	array( 'rl-e2e-third-post', 'Watching the site from outside', '2026-01-04 09:00:00' ),
 );
+$russetleaf_ids = array();
 foreach ( $russetleaf_older as $russetleaf_fields ) {
-	russetleaf_e2e_post(
+	$russetleaf_ids[ $russetleaf_fields[0] ] = russetleaf_e2e_post(
 		array(
 			'post_name'     => $russetleaf_fields[0],
 			'post_title'    => $russetleaf_fields[1],
@@ -209,6 +212,50 @@ foreach ( $russetleaf_older as $russetleaf_fields ) {
 			'post_content'  => sprintf( $russetleaf_paragraph, 'A post of fixed text, dated and ordered the same way on every run, so the archive and the home page change only when the theme does.' ),
 		)
 	);
+}
+
+// Step 5.12's privacy check (privacy.spec.js): the oldest post open for comments (so its
+// comment form, with the privacy link, is drawn) and with an approved comment. The post's
+// own page is not a screenshot; the home page and the archive list it by title, text and
+// date only (no comment count, as their baselines show), so the baselines stay as they are.
+wp_update_post(
+	array(
+		'ID'             => $russetleaf_ids['rl-e2e-first-post'],
+		'comment_status' => 'open',
+	)
+);
+$russetleaf_comment = wp_insert_comment(
+	array(
+		'comment_post_ID'      => $russetleaf_ids['rl-e2e-first-post'],
+		'comment_author'       => 'Seed commenter',
+		'comment_author_email' => 'rl-e2e-commenter@example.com',
+		'comment_author_url'   => '',
+		'comment_content'      => 'A comment from the seed content.',
+		'comment_approved'     => 1,
+		'comment_date'         => '2026-01-02 10:00:00',
+		'comment_date_gmt'     => '2026-01-02 10:00:00',
+	)
+);
+if ( ! $russetleaf_comment ) {
+	WP_CLI::error( 'the approved comment for the privacy check was not created' );
+}
+
+// The privacy page, as the chart's install Job sets it in production and staging (step
+// 5.12, decision 6A): published, titled "Privacy notice" and set as
+// wp_page_for_privacy_policy, so the footer and the comment form carry its link. Only
+// with the project's theme: under Twenty Twenty-Five a page joins the header's page list,
+// which axe-core reports (see above).
+if ( 'russetleaf' === get_stylesheet() ) {
+	$russetleaf_privacy = russetleaf_e2e_post(
+		array(
+			'post_type'    => 'page',
+			'post_name'    => 'privacy-policy',
+			'post_title'   => 'Privacy notice',
+			'post_date'    => '2026-01-01 09:00:00',
+			'post_content' => '',
+		)
+	);
+	update_option( 'wp_page_for_privacy_policy', $russetleaf_privacy );
 }
 
 $russetleaf_newest = russetleaf_e2e_post(
