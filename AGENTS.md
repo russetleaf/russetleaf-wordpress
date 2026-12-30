@@ -46,7 +46,7 @@ As the design's [image build pipeline](https://docs.russetleaf.dev/phase-1-russe
 ## Privacy pages
 
 - The privacy notice is a page of the `russetleaf` theme, linked from every footer and from the comment form (Phase 1 plan, step 5.12; [ADR 1036](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1036-compliance-frameworks-and-privacy/)).
-- Anonymous views of the home page and a post set no cookies and load no third-party scripts; a Playwright check in CI fails a change that adds either.
+- Anonymous views of the home page and a post set no cookies and load no third-party scripts. A Playwright check in CI and the staging gate that fails a change adding either is planned (Phase 1 plan, step 5.12), not yet in place.
 
 ## Copies of the shared tooling
 
