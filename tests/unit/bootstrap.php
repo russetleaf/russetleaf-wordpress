@@ -198,10 +198,14 @@ class WP_REST_Request {
 	}
 }
 
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/comment-cleanup/comment-cleanup.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/comment-privacy/comment-privacy.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/erasure-log/erasure-log.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/harden-users/harden-users.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/lock-site-editor/lock-site-editor.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/metrics/metrics.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/privacy-exports/privacy-exports.php';
+require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/privacy-settings/privacy-settings.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/s3-endpoint/s3-endpoint.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/security-headers/security-headers.php';
 require_once dirname( __DIR__, 2 ) . '/wp-content/mu-plugins/site-meta/site-meta.php';

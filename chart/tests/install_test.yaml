@@ -139,7 +139,7 @@ tests:
           pattern: 'if wp theme is-active "\$\{RUSSETLEAF_THEME\}"; then\n'
       - matchRegex:
           path: spec.template.spec.containers[0].command[2]
-          pattern: 'else\n  wp theme activate "\$\{RUSSETLEAF_THEME\}"\nfi\n$'
+          pattern: 'else\n  wp theme activate "\$\{RUSSETLEAF_THEME\}"\nfi\n'
 
   - it: still renders the Job for the theme where the first-run install is off (staging, step 5.6)
     template: templates/install-job.yaml
@@ -174,11 +174,12 @@ tests:
           path: spec.template.spec.containers[0].command[2]
           pattern: 'wp core install'
 
-  - it: renders no Job when both the install and the theme activation are off
+  - it: renders no Job when the install, the theme activation and the privacy page are off
     template: templates/install-job.yaml
     set:
       install.enabled: false
       theme.activateOnSync: false
+      privacy.pageOnSync: false
     asserts:
       - hasDocuments:
           count: 0

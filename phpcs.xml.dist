@@ -11,10 +11,14 @@
 	<file>config/wp-config.php</file>
 	<file>wp-content/db.php</file>
 	<file>wp-content/mu-plugins/russetleaf-loader.php</file>
+	<file>wp-content/mu-plugins/comment-cleanup</file>
+	<file>wp-content/mu-plugins/comment-privacy</file>
+	<file>wp-content/mu-plugins/erasure-log</file>
 	<file>wp-content/mu-plugins/harden-users</file>
 	<file>wp-content/mu-plugins/lock-site-editor</file>
 	<file>wp-content/mu-plugins/metrics</file>
 	<file>wp-content/mu-plugins/privacy-exports</file>
+	<file>wp-content/mu-plugins/privacy-settings</file>
 	<file>wp-content/mu-plugins/s3-endpoint</file>
 	<file>wp-content/mu-plugins/security-headers</file>
 	<file>wp-content/mu-plugins/site-meta</file>

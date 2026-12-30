@@ -18,10 +18,14 @@ defined( 'ABSPATH' ) || exit;
 foreach (
 	array(
 		// The project's own.
+		'comment-cleanup/comment-cleanup.php',
+		'comment-privacy/comment-privacy.php',
+		'erasure-log/erasure-log.php',
 		'harden-users/harden-users.php',
 		'lock-site-editor/lock-site-editor.php',
 		'metrics/metrics.php',
 		'privacy-exports/privacy-exports.php',
+		'privacy-settings/privacy-settings.php',
 		's3-endpoint/s3-endpoint.php',
 		'security-headers/security-headers.php',
 		'site-meta/site-meta.php',

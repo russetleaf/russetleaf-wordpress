@@ -10,8 +10,8 @@ How the `russetleaf` block theme is designed and changed (Phase 1 [step 5.10](ht
 |---|---|
 | `wp-content/themes/russetleaf/style.css` | The theme's header (name, versions, GPL v3.0); no styles |
 | `wp-content/themes/russetleaf/theme.json` | The palette as `light-dark()` values with `color-scheme: light dark`, so each visitor's setting picks the mode; the system font stack; sizes, spacing and block styles |
-| `wp-content/themes/russetleaf/functions.php` | No fallback navigation post; the privacy link under the comment form once step 5.12 sets a privacy page; WordPress's emoji script removed, since it loads images from another host |
-| `wp-content/themes/russetleaf/templates/` | `index`, `home`, `single` (a post), `page`, `archive` and `404` |
+| `wp-content/themes/russetleaf/functions.php` | No fallback navigation post (the privacy link under the comment form is added by the `comment-privacy` must-use plugin, and WordPress's emoji script, which loads images from another host, is removed by the `privacy-settings` must-use plugin, both step 5.12, so both hold whatever theme is active) |
+| `wp-content/themes/russetleaf/templates/` | `index`, `home`, `single` (a post), `page`, `archive`, `404` and `privacy-policy` (the privacy notice, step 5.12) |
 | `wp-content/themes/russetleaf/parts/` | `header`, `footer` and `comments` |
 | `wp-content/themes/russetleaf/patterns/` | `hero`, `post-cards` and `about-project`, and two hidden from the block list: `site-logo` and `footer-links` |
 | `wp-content/themes/russetleaf/assets/brand/` | Not in Git: the image build copies `brand/web/` here, and the design setup mounts it read-only |
@@ -21,6 +21,23 @@ Rules the theme keeps, which `tests/unit/ThemeTest.php` checks:
 - **The logo by its file only:** the `site-logo` pattern builds the logo's URL from the theme's folder with `get_theme_file_uri()`; no template, part or pattern contains SVG markup, and none uses the Site Logo block, which takes a media-library attachment from the database. The logo is reserved and kept only in `brand/` ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)).
 - **Navigation with fixed links,** written in the header part, never a reference (`"ref"`) to a `wp_navigation` post.
 - **Nothing from another host:** no fonts, scripts, styles or images from any host but the site's own; links to other sites are allowed.
+- **No internal notes in a template:** an HTML comment in a template is sent in every page's source, so notes about the templates are kept here, never in the theme's files.
+
+## Pending answers in the privacy notice
+
+Two lines of `wp-content/themes/russetleaf/templates/privacy-policy.html` state answers to decisions of [step 5.12](https://docs.russetleaf.dev/specs/phase-1/5.12-compliance-and-privacy/) that are still pending the operator. Each line is changed, or kept, once its decision is answered, and its row here is then removed.
+
+| Line | Text it starts with | Decision, pending the operator |
+|---|---|---|
+| 31 | `<li><strong>Privacy requests:</strong>`, the legal basis for privacy requests ("Legal basis: legitimate interests, answering the request and keeping it answered") | Step 5.12 decision 7 |
+| 50 | `<li>The erasure log:`, the erasure log's retention ("as long as any backup taken before the erasure exists, so at most 12 months after the erasure") | Step 5.12 decision 8 |
+
+The erasure log's code, `wp-content/mu-plugins/erasure-log/erasure-log.php`, does not yet match these answers: its log format (the file header) and `parse_log()` accept bare hexadecimal entries only. Each gap is marked `PENDING` in the code with its decision, as in the table below, and is built, and its row here removed, once its decision is answered.
+
+| Gap | What the code lacks | Decision, pending the operator |
+|---|---|---|
+| Retention | An erasure date on each entry, and the pruning of entries older than the retention the notice states (12 months) | Step 5.12 decision 8 |
+| Key rotation | A key-version field on each entry, so entries made with an earlier key stay usable after the key is rotated | Step 5.12 decision 4, the HMAC key's lifetime and rotation |
 
 ## Part 1: Start the design setup
 

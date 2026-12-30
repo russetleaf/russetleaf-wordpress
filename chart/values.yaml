@@ -60,6 +60,18 @@ theme:
   # Activate theme.active on every sync; true in production and staging.
   activateOnSync: true
 
+# The privacy page (step 5.12, decision 6A): on every sync the Job publishes it, titles
+# it, empties its content and sets it as wp_page_for_privacy_policy, each only when it
+# differs; the notice's text is the theme's privacy-policy.html template. Its own step,
+# like the theme's, so it runs in staging too.
+privacy:
+  # Publish and set the privacy page on every sync; true in production and staging.
+  pageOnSync: true
+  # The page's title: the footer's and the comment form's link text.
+  title: Privacy notice
+  # The page's slug when it is found or created by slug (core's install uses this one).
+  slug: privacy-policy
+
 database:
   # How db.php signs in: "password" (the Secret wordpress-db-active); "iam" is Phase 3's
   # extension point and is refused by the image until then.
