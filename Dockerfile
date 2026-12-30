@@ -114,7 +114,9 @@ RUN groupadd --gid 10033 wordpress \
   && useradd --uid 10033 --gid 10033 --no-create-home --home-dir /nonexistent \
     --shell /usr/sbin/nologin wordpress
 
-# The OpenTelemetry extension, loaded but idle until OTEL_PHP_AUTOLOAD_ENABLED=true
+# The OpenTelemetry extension, loaded but idle until OTEL_PHP_AUTOLOAD_ENABLED=true. It
+# is the only extension the instrumentation packages need: the Redis instrumentation
+# hooks Predis, which is plain PHP (bundled in Redis Object Cache), so no ext-redis.
 COPY --from=otel /out/opentelemetry.so /tmp/opentelemetry.so
 RUN mv /tmp/opentelemetry.so "$(php -r 'echo ini_get("extension_dir");')/"
 
@@ -140,6 +142,7 @@ COPY config/php/ ${PHP_INI_DIR}/conf.d/
 COPY config/apache/ports.conf /etc/apache2/ports.conf
 COPY config/apache/000-default.conf /etc/apache2/sites-available/000-default.conf
 COPY config/apache/russetleaf.conf /etc/apache2/conf-available/russetleaf.conf
+COPY config/apache/remoteip.conf /etc/apache2/conf-available/remoteip.conf
 COPY config/apache/status.conf /etc/apache2/mods-available/status.conf
 COPY config/apache/metrics.conf /etc/apache2/sites-available/metrics.conf
 COPY www/ /opt/russetleaf/www/
@@ -148,13 +151,14 @@ COPY www/ /opt/russetleaf/www/
 COPY --from=downloads --chmod=0755 /downloads/wp-cli.phar /usr/local/bin/wp
 
 # Apache: the object-cache drop-in placed now (wp redis enable would write to
-# wp-content at runtime), the sites and settings enabled, the docker-php configuration
-# pointed at the code path without .htaccess, and the runtime folders the chart mounts as
-# emptyDirs created for the user.
+# wp-content at runtime), the sites and settings enabled (mod_remoteip and its
+# configuration, which the base image also enables, named so the image does not depend
+# on it), the docker-php configuration pointed at the code path without .htaccess, and
+# the runtime folders the chart mounts as emptyDirs created for the user.
 RUN cp wp-content/mu-plugins/redis-cache/includes/object-cache.php wp-content/object-cache.php \
-  && a2enmod status rewrite \
+  && a2enmod status rewrite remoteip \
   && a2disconf security serve-cgi-bin other-vhosts-access-log \
-  && a2enconf russetleaf \
+  && a2enconf russetleaf remoteip \
   && a2ensite 000-default metrics \
   && sed -ri -e 's!<Directory /var/www/>!<Directory /usr/src/wordpress/>!' \
     -e 's!AllowOverride All!AllowOverride None!' /etc/apache2/conf-available/docker-php.conf \
@@ -191,9 +195,16 @@ RUN apt-get purge -y --auto-remove ${PHPIZE_DEPS} libc6-dev linux-libc-dev curl 
     /usr/bin/apt-mark /usr/bin/dpkg /usr/bin/dpkg-* /usr/local/bin/pecl /usr/local/bin/pear \
     /usr/local/bin/peardev /usr/bin/wget
 
+# APACHE_REMOTEIP_TRUSTED_PROXIES: the addresses trusted to send CF-Connecting-IP
+# (config/apache/remoteip.conf), space-separated; the on-premises cluster's pod subnet
+# (russetleaf-infra envs/onprem, pod_subnet), to be confirmed on the cluster as the
+# source address of the gateway's requests. The chart overrides it where that differs.
+# PENDING the operator: this default is a trust boundary, put as decision 4 of the
+# step 7.9 spec (russetleaf-docs pull request #597); it may change with the answer.
 ENV APACHE_RUN_USER=wordpress \
   APACHE_RUN_GROUP=wordpress \
   APACHE_MAX_REQUEST_WORKERS=10 \
+  APACHE_REMOTEIP_TRUSTED_PROXIES=10.244.0.0/16 \
   RUSSETLEAF_IMAGE_VERSION=${IMAGE_VERSION} \
   OTEL_PHP_AUTOLOAD_ENABLED=false \
   WP_CLI_CONFIG_PATH=/etc/wp-cli/config.yml \

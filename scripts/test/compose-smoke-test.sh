@@ -16,7 +16,10 @@ set -Eeuo pipefail
 #   - security.txt, the security headers, the blocked XML-RPC, include-only files, web
 #     installer, users and author endpoints, the health check, mod_status (local only)
 #     and the metrics listener;
-#   - OpenTelemetry is off by default and records spans once turned on.
+#   - the access log records the visitor's address from CF-Connecting-IP only when a
+#     trusted proxy sent it, and never a private address from it;
+#   - OpenTelemetry is off by default and records spans once turned on, Redis commands
+#     among them.
 # Then it stops the setup and deletes its volumes, unless --keep is given.
 #
 # Needs Docker with Compose, and curl, on the machine it runs on (a workstation or a CI
@@ -383,22 +386,84 @@ function check_local_endpoints() {
 }
 
 ########################################
-# Check OpenTelemetry: off by default, and spans recorded once turned on (written to
-# standard output by the SDK's console exporter, so no collector is needed)
+# The first field of a request's access log line: the address Apache logged
+# Arguments:
+#   $1 (required): The access log
+#   $2 (required): A string that only that request's line contains
+# Outputs:
+#   Writes the address to stdout, or nothing when no line matches
+########################################
+function logged_address() {
+  local line
+
+  line="$(grep -m 1 -F -- "$2" <<<"$1" || true)"
+  if [[ -n "${line}" ]]; then
+    echo "${line%% *}"
+  fi
+}
+
+########################################
+# Check the visitor's address in the access log: CF-Connecting-IP taken only from a
+# trusted proxy (127.0.0.1 stands in for the gateway in compose.yaml), and a private
+# address in it never taken
+# Globals:
+#   SITE (read)
+# Arguments:
+#   None
+########################################
+function check_client_address() {
+  local visitor="198.51.100.7" logs address
+
+  log_step "The visitor's address (mod_remoteip)"
+  curl -s -o /dev/null -H "CF-Connecting-IP: ${visitor}" "${SITE}/healthz?rl-remoteip=untrusted" >/dev/null || true
+  # PHP code, expanded by PHP inside the container, not by bash (only the address by bash)
+  # shellcheck disable=SC2016
+  in_wordpress php -r 'foreach (array("trusted" => "'"${visitor}"'", "private" => "10.9.9.9") as $name => $address) {
+      $context = stream_context_create(array("http" => array("header" => "CF-Connecting-IP: " . $address)));
+      @file_get_contents("http://127.0.0.1:8080/healthz?rl-remoteip=" . $name, false, $context);
+    }' >/dev/null 2>&1 || true
+  logs="$(compose logs --no-log-prefix wordpress 2>&1 || true)"
+
+  address="$(logged_address "${logs}" "rl-remoteip=untrusted")"
+  check "$([[ -n "${address}" && "${address}" != "${visitor}" ]] && echo true || echo false)" \
+    "CF-Connecting-IP from an untrusted address is ignored (logged: ${address:-no line})"
+  address="$(logged_address "${logs}" "rl-remoteip=trusted")"
+  check "$([[ "${address}" == "${visitor}" ]] && echo true || echo false)" \
+    "CF-Connecting-IP from a trusted proxy is logged as the visitor's address (logged: ${address:-no line})"
+  address="$(logged_address "${logs}" "rl-remoteip=private")"
+  check "$([[ "${address}" == "127.0.0.1" ]] && echo true || echo false)" \
+    "a private address in CF-Connecting-IP is not taken as the visitor's (logged: ${address:-no line})"
+}
+
+########################################
+# Check OpenTelemetry: off by default, and spans recorded once turned on, a database
+# query's (the WordPress instrumentation, registered by the autoloader that
+# auto_prepend_file runs) and a Redis command's among them (written to standard output by
+# the SDK's console exporter, so no collector is needed)
 # Arguments:
 #   None
 ########################################
 function check_tracing() {
-  local code='wp_remote_get("http://127.0.0.1:8080/healthz"); echo "done";' output
+  # The query is explicit: with the object cache warm, loading WordPress may make no
+  # database query at all, so the wpdb.query check would have nothing to see.
+  # shellcheck disable=SC2016 # $wpdb is PHP, for wp eval, not for the shell to expand
+  local code='global $wpdb; $wpdb->get_var("SELECT 1"); wp_remote_get("http://127.0.0.1:8080/healthz"); echo "done";' output
+  local cache_code='wp_cache_set("rl-smoke-test", "1"); echo wp_cache_get("rl-smoke-test");'
+  local -a otel_env=(-e OTEL_PHP_AUTOLOAD_ENABLED=true -e OTEL_TRACES_EXPORTER=console
+    -e OTEL_METRICS_EXPORTER=none -e OTEL_LOGS_EXPORTER=none -e OTEL_SERVICE_NAME=wordpress)
 
   log_step "OpenTelemetry"
   output="$(in_wordpress wp eval "${code}" 2>&1 || true)"
   check "$([[ "${output}" == "done" ]] && echo true || echo false)" "tracing is off by default (no spans written)"
 
-  output="$(compose exec -T -e OTEL_PHP_AUTOLOAD_ENABLED=true -e OTEL_TRACES_EXPORTER=console \
-    -e OTEL_METRICS_EXPORTER=none -e OTEL_LOGS_EXPORTER=none -e OTEL_SERVICE_NAME=wordpress \
-    wordpress wp eval "${code}" 2>&1 || true)"
+  output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${code}" 2>&1 || true)"
   check "$(contains "${output}" '"trace_id"')" "with OTEL_PHP_AUTOLOAD_ENABLED=true, spans are recorded"
+  check "$(contains "${output}" '"name": "wpdb.query"')" \
+    "WordPress's database queries are traced (wpdb.query spans, through the prepended autoloader)"
+
+  output="$(compose exec -T "${otel_env[@]}" wordpress wp eval "${cache_code}" 2>&1 || true)"
+  check "$(contains "${output}" '"db.system.name": "redis"')" \
+    "the object cache's Redis commands are traced through Predis"
 }
 
 ########################################
@@ -426,6 +491,7 @@ function main() {
   check_files
   check_http
   check_local_endpoints
+  check_client_address
   check_tracing
 
   if [[ "${failures}" -gt 0 ]]; then

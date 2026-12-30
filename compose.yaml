@@ -41,6 +41,10 @@ x-wordpress: &wordpress
     WP_SITEURL: http://localhost:8080
     WP_ENVIRONMENT_TYPE: local
     DISABLE_WP_CRON: "true"
+    # The image's trusted range, and the container itself, which stands in for the
+    # gateway in the smoke test's check of CF-Connecting-IP; requests from the machine
+    # running the test come from the Docker network's gateway, which stays untrusted.
+    APACHE_REMOTEIP_TRUSTED_PROXIES: "10.244.0.0/16 127.0.0.1"
   volumes:
     - ./tests/compose/secrets:/run/secrets:ro
     - certs:/etc/russetleaf/test-certs:ro

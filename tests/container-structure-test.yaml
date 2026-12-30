@@ -14,6 +14,8 @@ metadataTest:
       value: "false"
     - key: WP_CLI_CONFIG_PATH
       value: /etc/wp-cli/config.yml
+    - key: APACHE_REMOTEIP_TRUSTED_PROXIES
+      value: 10.244.0.0/16
 
 fileExistenceTests:
   - name: the project's wp-config.php, owned by root and only readable by the user
@@ -101,6 +103,19 @@ fileContentTests:
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
     excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
+  - name: mod_remoteip takes the visitor's address from CF-Connecting-IP, from the trusted proxies only
+    path: /etc/apache2/conf-available/remoteip.conf
+    expectedContents: ["(?m)^RemoteIPHeader CF-Connecting-IP$", "(?m)^RemoteIPTrustedProxy \\$\\{APACHE_REMOTEIP_TRUSTED_PROXIES\\}$"]
+    excludedContents: ["(?m)^RemoteIPHeader X-Forwarded-For", "(?m)^RemoteIPInternalProxy"]
+  - name: the combined log format starts with %a, the address mod_remoteip sets
+    path: /etc/apache2/apache2.conf
+    expectedContents: ["(?m)^LogFormat \"%a %l %u %t "]
+  - name: the site writes its access log in the combined format
+    path: /etc/apache2/sites-available/000-default.conf
+    expectedContents: ["(?m)^\\s*CustomLog \\$\\{APACHE_LOG_DIR\\}/access\\.log combined$"]
+  - name: the Redis instrumentation's Predis hooks are registered (composer.json provides the Predis bundled in Redis Object Cache)
+    path: /opt/russetleaf/vendor/composer/GeneratedServiceProviderData.php
+    expectedContents: ["Redis\\\\PredisInstrumentation::class"]
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
@@ -118,10 +133,49 @@ commandTests:
     command: php
     args: ["-r", "echo PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;"]
     expectedOutput: ["^8\\.5$"]
+  # A script read from standard input runs as a script file does, after the prepend file
+  # (php -r skips it); the autoloader is in get_included_files() only if PHP ran it.
+  # container-structure-test expands $NAME in a command's arguments from the image's
+  # environment, so the PHP in these tests uses constants, never a $ variable.
+  - name: PHP runs the Composer autoloader before every script (auto_prepend_file), as the WordPress instrumentation's README asks
+    command: sh
+    args:
+      - -c
+      - |-
+        php <<'PHP'
+        <?php
+        define("AUTOLOADER", "/opt/russetleaf/vendor/autoload.php");
+        define("LOADED", ini_get("auto_prepend_file") === AUTOLOADER && in_array(AUTOLOADER, get_included_files(), true));
+        echo (LOADED ? "prepended" : "not prepended") . ": auto_prepend_file " . (ini_get("auto_prepend_file") ?: "unset") . "\n";
+        PHP
+    expectedOutput: ["^prepended: auto_prepend_file /opt/russetleaf/vendor/autoload\\.php"]
   - name: Apache's configuration is valid
     command: apache2ctl
     args: ["-t"]
     expectedError: ["Syntax OK"]
+  - name: mod_remoteip is loaded
+    command: apache2ctl
+    args: ["-M"]
+    expectedOutput: ["(?m)^ remoteip_module "]
+  # The file tests read conf-available and sites-available, since container-structure-test
+  # does not follow the relative links a2enconf and a2ensite make; this checks the links.
+  - name: the remoteip configuration and the default site are enabled
+    command: readlink
+    args: ["-f", "/etc/apache2/conf-enabled/remoteip.conf", "/etc/apache2/sites-enabled/000-default.conf"]
+    expectedOutput: ["(?m)^/etc/apache2/conf-available/remoteip\\.conf$", "(?m)^/etc/apache2/sites-available/000-default\\.conf$"]
+  # composer.json's provide entry is set by hand (Renovate does not update it), so a Redis
+  # Object Cache update that bundles another Predis fails here until it is changed to match.
+  - name: composer.json provides predis/predis at the version Redis Object Cache bundles (Predis\Client::VERSION)
+    command: php
+    args:
+      - -r
+      - |-
+        define("PROVIDED", (require "/opt/russetleaf/vendor/composer/installed.php")["versions"]["predis/predis"]["provided"] ?? array());
+        define("CLIENT", (string) @file_get_contents("/usr/src/wordpress/wp-content/mu-plugins/redis-cache/dependencies/predis/predis/src/Client.php"));
+        define("PATTERN", "/^.*const VERSION = [\x27\"]([^\x27\"]+)[\x27\"].*/s");
+        define("BUNDLED", preg_match(PATTERN, CLIENT) === 1 ? preg_replace(PATTERN, "\\1", CLIENT) : "none");
+        echo (PROVIDED === array(BUNDLED) ? "in step" : "out of step") . ": provided " . (implode(", ", PROVIDED) ?: "none") . "; bundled " . BUNDLED . "\n";
+    expectedOutput: ["^in step: provided [0-9]"]
   - name: WP-CLI runs
     command: wp
     args: ["--version"]
