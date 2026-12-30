@@ -176,7 +176,7 @@ if ( '' !== (string) getenv( 'WORDPRESS_OIDC_ISSUER' ) ) {
 	define( 'OIDC_ENABLE_PKCE', 1 );
 	// /wp-login.php sends the browser to the provider at once.
 	define( 'OIDC_LOGIN_TYPE', 'auto' );
-	// Pending step 5.8's decision 5 (the operator's): whether a first sign-in creates an
+	// PENDING step 5.8 decision 5 (the operator's): whether a first sign-in creates an
 	// account. Set to 0, the spec's recommendation B: no account is created at sign-in;
 	// each one is made beforehand with wp-cli (wp user create), and a sign-in is only
 	// linked to an existing account by its verified address, never an unverified one.
