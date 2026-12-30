@@ -2,12 +2,7 @@
 
 This repo holds the custom WordPress image, its Helm chart, and the project's theme and plugins. These instructions apply to anyone working here, people and coding agents alike; `CLAUDE.md` imports this file so Claude Code reads it at the start of every session. The project's documentation is at [docs.russetleaf.dev](https://docs.russetleaf.dev/), from the [russetleaf-docs](https://github.com/russetleaf/russetleaf-docs) repo, which holds the plans, the architecture decisions (ADRs) and the shared tooling.
 
-**The rules shared by every RussetLeaf repo** (the pull-request workflow, staging only the files touched, recording decisions and deferred work, what the operator decides, security, hand-offs, the bash script and documentation standards, the license line) **live once, in [russetleaf-docs's `AGENTS.md`](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md),** with the agent setup described in `docs/agents/README.md` in that repo; they apply here in full and are not repeated. This file holds only the rules that belong to this repo.
-
-## Working in the repo
-
-- **Document at once, never later.** When a decision, procedure or fact that the documentation needs comes up, update the documents in the same session, as below.
-- **A blocked step is stopped and handed to the operator, never rerouted.** The guard hook (under "Copies of the shared tooling") refuses commands that send Git around the security keys (the GitHub CLI's token, an HTTPS address, a changed credential helper) or read credential caches; when it refuses a command, the step stops there and goes to the operator.
+The rules shared by every RussetLeaf repo are in [russetleaf-docs' AGENTS.md](https://github.com/russetleaf/russetleaf-docs/blob/main/AGENTS.md); read them before working here.
 
 ## Where this repo's documents go
 
@@ -41,7 +36,7 @@ As the design's [image build pipeline](https://docs.russetleaf.dev/phase-1-russe
 ## Theme and brand
 
 - The `russetleaf` block theme lives in `themes/russetleaf/` as files, exported with Create Block Theme from a local Docker Compose WordPress; design data is never kept in the database, and the `lock-site-editor` must-use plugin stops template and global-style editing in production ([site design and branding](https://docs.russetleaf.dev/phase-1-russetleaf-dev/design/#site-design-and-branding), [ADR 1025](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1025-site-design-in-git/)).
-- The RussetLeaf name and logo are reserved, not GPL, and kept only in `brand/` ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)): the Dockerfile copies the icons into the theme at build time, and the theme's templates and patterns refer to the logo file and never inline its SVG, so `git grep` finds the logo's SVG markup only under `brand/`.
+- **The logo in the theme:** the Dockerfile copies the icons from `brand/` into the theme at build time, and the theme's templates and patterns refer to the logo file, so `git grep` finds the logo's SVG markup only under `brand/` ([ADR 1049](https://docs.russetleaf.dev/phase-1-russetleaf-dev/adr/1049-licensing/)).
 
 ## Privacy pages
 
@@ -59,7 +54,6 @@ Run these, and fix anything they report:
 
 ```bash
 pre-commit run --all-files
-sudo docker run --rm -v "$PWD":/workdir davidanson/markdownlint-cli2:v0.14.0
 ```
 
-A coding agent, which never runs `sudo`, relies on CI's markdownlint job instead. Install the hooks once per clone with `pre-commit install`, and Vale's style package with `vale sync`.
+CI also runs markdownlint. Install the hooks once per clone with `pre-commit install`, and Vale's style package with `vale sync`.
