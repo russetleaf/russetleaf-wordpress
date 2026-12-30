@@ -129,7 +129,7 @@ commandTests:
     command: apache2ctl
     args: ["-t"]
     expectedError: ["Syntax OK"]
-  - name: every certificate in the RDS CA bundle parses and is an Amazon RDS root CA
+  - name: every certificate in the RDS CA bundle parses and its subject CN starts with 'Amazon RDS '
     command: php
     args:
       - "-r"
