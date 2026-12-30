@@ -104,7 +104,7 @@ fileContentTests:
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
     excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
-  - name: the RDS CA bundle holds AWS's RDS root CAs only
+  - name: the RDS CA bundle starts with a PEM certificate header and holds no private key
     path: /etc/russetleaf/rds/global-bundle.pem
     expectedContents: ["^-----BEGIN CERTIFICATE-----"]
     excludedContents: ["PRIVATE KEY"]
