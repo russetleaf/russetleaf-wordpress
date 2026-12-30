@@ -65,10 +65,8 @@ theme:
 # differs; the notice's text is the theme's privacy-policy.html template. Its own step,
 # like the theme's, so it runs in staging too.
 privacy:
-  # Publish and set the privacy page on every sync. PENDING: publishing the notice is the
-  # operator's decision (published text), so this stays false until the operator approves
-  # the notice's text (step 5.12 spec); then true in production and staging.
-  pageOnSync: false
+  # Publish and set the privacy page on every sync; true in production and staging.
+  pageOnSync: true
   # The page's title: the footer's and the comment form's link text.
   title: Privacy notice
   # The page's slug when it is found or created by slug (core's install uses this one).

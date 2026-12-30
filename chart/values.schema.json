@@ -131,7 +131,7 @@
       "additionalProperties": false,
       "properties": {
         "pageOnSync": {
-          "description": "Publish the privacy page and set it as wp_page_for_privacy_policy on every sync (step 5.12); false until the operator approves the notice's text (pending), then true in production and staging.",
+          "description": "Publish the privacy page and set it as wp_page_for_privacy_policy on every sync (step 5.12); true in production and staging.",
           "type": "boolean"
         },
         "title": {
