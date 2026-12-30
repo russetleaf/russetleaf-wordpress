@@ -19,3 +19,12 @@ __pycache__/
 # This repo
 vendor/
 node_modules/
+# The third-party must-use plugins, which composer install puts here (the image installs
+# them from composer.lock)
+/wp-content/mu-plugins/redis-cache/
+/wp-content/mu-plugins/s3-uploads/
+# Twenty Twenty-Five, installed by Composer until step 5.10 (not the project's own theme)
+/wp-content/themes/twentytwentyfive/
+# The release workflow's merged VEX document and the build's outputs
+/.vex/merged.openvex.json
+/dist/

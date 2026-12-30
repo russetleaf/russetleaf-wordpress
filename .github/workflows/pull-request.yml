@@ -1,0 +1,122 @@
+# The image's pull-request checks (Phase 1 step 5.1, the design's image build pipeline),
+# beside ci.yml's shared checks (gitleaks, Checkov on the workflows and the Dockerfile,
+# zizmor) and dependency-review.yml. Every check here also runs locally (README.md).
+#   php     composer validate and audit, PHPCS with the WordPress Coding Standards,
+#           PHPStan and the unit tests, in the image's own PHP (the Dockerfile's ci stage)
+#   lint    hadolint, Opengrep, the chart (helm lint, ct lint, Checkov), Trivy's
+#           misconfiguration scan, the VEX statements and the Python tools' tests
+#   image   the build, container-structure-test, Trivy (critical vulnerabilities with a
+#           fix, any secret), the CIS Docker Benchmark report, and the Compose smoke test
+#   wpscan  WPScan's API, when composer.lock or the Dockerfile changes (spec decision 4)
+
+name: pull-request
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build the CI tools' environment
+        run: docker build --target ci -t russetleaf-wordpress-ci:local .
+      - name: Validate, audit, lint and test
+        run: |
+          run() { docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/app" russetleaf-wordpress-ci:local "$@"; }
+          run composer validate --strict
+          run composer install --no-interaction --no-progress
+          run composer audit --locked
+          run composer run lint
+          run composer run test:unit
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: uv hadolint opengrep helm helm-ct trivy pipx:checkov pipx:yamllint pipx:yamale
+      - name: Dockerfile (hadolint)
+        run: hadolint Dockerfile
+      - name: PHP rules (Opengrep)
+        run: opengrep scan --config .opengrep/php.yml --error config wp-content www
+      - name: Chart (helm lint, ct lint, Checkov)
+        run: |
+          helm lint --strict chart
+          ct lint --charts chart --validate-maintainers=false --check-version-increment=false
+          checkov -d chart --framework helm --compact
+      - name: Misconfigurations (Trivy)
+        run: trivy config --exit-code 1 .
+      - name: VEX statements
+        run: python3 tools/merge_vex.py --check
+      - name: The tools' tests
+        run: python3 -m unittest discover -s tools/tests
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: trivy container-structure-test
+      - name: Build
+        run: docker build --pull --build-arg IMAGE_VERSION=v0.0.0-pr -t russetleaf-wordpress:local .
+      - name: Check the image's structure
+        run: container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
+      - name: Scan (critical vulnerabilities with a fix, and any secret, fail)
+        run: |
+          python3 tools/merge_vex.py --out .vex/merged.openvex.json --id pull-request
+          trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --vex .vex/merged.openvex.json russetleaf-wordpress:local
+          trivy image --scanners secret --exit-code 1 russetleaf-wordpress:local
+          trivy image --scanners vuln --severity CRITICAL,HIGH --vex .vex/merged.openvex.json \
+            russetleaf-wordpress:local
+      - name: CIS Docker Benchmark (report)
+        run: trivy image --compliance docker-cis-1.6.0 --report summary russetleaf-wordpress:local
+      - name: Compose smoke test
+        run: scripts/test/compose-smoke-test.sh --no-build --no-color
+      - name: Logs on failure
+        if: ${{ failure() }}
+        run: docker compose --profile install logs --no-color || true
+
+  wpscan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Query WPScan when composer.lock or the Dockerfile changed
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          WPSCAN_API_TOKEN: ${{ secrets.WPSCAN_API_TOKEN }}
+        run: |
+          if ! git diff --name-only "${BASE_SHA}" HEAD | grep -qxE 'composer\.lock|Dockerfile'; then
+            echo "Neither composer.lock nor the Dockerfile changed: no WPScan calls spent."
+            exit 0
+          fi
+          if [[ -z "${WPSCAN_API_TOKEN}" ]]; then
+            # Empty when the repository has no such Actions secret yet, or when the run
+            # comes from a fork or Dependabot, which GitHub gives no secrets
+            echo "::error::WPSCAN_API_TOKEN is empty: the Actions secret is not set (step 5.1's WPScan hand-off), or this run comes from a fork or Dependabot"
+            exit 1
+          fi
+          python3 tools/wpscan_check.py

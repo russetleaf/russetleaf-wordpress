@@ -1,0 +1,80 @@
+# The weekly rebuild (Phase 1 step 5.1): publishes the next patch release from main even
+# without a code change, then opens an issue with its deadline (ADR 1011) for each
+# vulnerability the released image still has, as tools/deadline_issues.py sets out.
+#
+# The rebuild does not by itself bring in the base image's operating-system and PHP
+# patches: the Dockerfile pins the base image by digest, so a rebuild uses the same base
+# until a Renovate pull request moves the digest and is merged (which publishes a release
+# on its own, through release.yml). Whether those digest updates merge by themselves, or
+# the weekly rebuild is dropped, is a decision pending for the operator (review finding
+# 6b). What the weekly run adds today is the deadline scan with Trivy's current database.
+#
+# The deadline scan runs even when the build fails (if: always()), on the new release's
+# digest, or on the latest published release's when there is none, so a failed build
+# still opens the issues. A manual run (workflow_dispatch) from any branch but main
+# publishes nothing: build.yml's jobs and the deadline scan run only for refs/heads/main.
+
+name: rebuild
+
+on:
+  schedule:
+    # Mondays at 04:17 New York time (ADR 1062).
+    - cron: "17 4 * * 1"
+      timezone: "America/New_York"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+      pull-requests: read
+    uses: ./.github/workflows/build.yml
+
+  deadlines:
+    needs: build
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    env:
+      IMAGE: ghcr.io/russetleaf/russetleaf-wordpress
+      REPOSITORY: russetleaf/russetleaf-wordpress
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: trivy
+      - name: Scan the released image, at every severity, and open deadline issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_DIGEST: ${{ needs.build.outputs.image-digest }}
+        run: |
+          digest="${NEW_DIGEST}"
+          if [[ -z "${digest}" ]]; then
+            # No new release (the build failed): the latest published release's digest
+            tag="$(gh release view --repo "${REPOSITORY}" --json tagName --jq .tagName)"
+            digest="$(docker buildx imagetools inspect "${IMAGE}:${tag}" --format '{{json .Manifest}}' | jq -r .digest)"
+            echo "::warning::no new release; scanning the latest, ${tag}"
+          fi
+          [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          python3 tools/merge_vex.py --out .vex/merged.openvex.json --id weekly
+          # Every severity: a low or unrated vulnerability in CISA's KEV catalog still has
+          # the KEV deadline (tools/deadline_issues.py)
+          trivy image --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL --format json --output trivy.json \
+            --vex .vex/merged.openvex.json "${IMAGE}@${digest}"
+          python3 tools/deadline_issues.py --trivy trivy.json --apply

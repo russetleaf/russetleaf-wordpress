@@ -1,3 +1,11 @@
 # Checkov: what this repo scans. Every skip names its check ID and gives a reason.
+# The shared security checks scan the workflows and the Dockerfile with this file; the
+# pull-request workflow scans the chart (--framework helm), which needs Helm installed.
 framework:
+  - dockerfile
   - github_actions
+skip-path:
+  # Installed by composer install in a checkout; third-party code, not the image's build
+  - wp-content/mu-plugins/redis-cache
+  - wp-content/mu-plugins/s3-uploads
+  - vendor

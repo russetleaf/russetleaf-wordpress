@@ -1,0 +1,48 @@
+# The monthly GHCR cleanup (Phase 1 step 5.1; ADR 1035's package settings): deletes the
+# untagged versions of the image and chart packages older than 90 days, never a tagged
+# version, one of the last 10 releases, a digest referenced in russetleaf-gitops in the
+# last 90 days, or a signature, attestation or platform manifest of a kept version
+# (tools/ghcr_cleanup.py). It is a dry run, listing what it would delete, until the
+# repository variable GHCR_CLEANUP_APPLY is set to "true" after a dry run's list is
+# checked.
+
+name: ghcr-cleanup
+
+on:
+  schedule:
+    # The 1st of each month at 05:41 New York time (ADR 1062).
+    - cron: "41 5 1 * *"
+      timezone: "America/New_York"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Read the digests russetleaf-gitops referenced in the last 90 days
+        run: |
+          git clone --quiet --shallow-since="90 days ago" https://github.com/russetleaf/russetleaf-gitops.git gitops
+          { git -C gitops log -p --since="90 days ago"; grep -rhoE 'sha256:[0-9a-f]{64}' gitops --exclude-dir=.git || true; } >gitops-history.txt
+      - name: Clean up the image and the chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ vars.GHCR_CLEANUP_APPLY }}
+        run: |
+          args=()
+          if [[ "${APPLY}" == "true" ]]; then
+            args+=(--apply)
+          fi
+          for package in russetleaf-wordpress charts/russetleaf-wordpress; do
+            python3 tools/ghcr_cleanup.py --org russetleaf --package "${package}" \
+              --referenced gitops-history.txt "${args[@]}"
+          done

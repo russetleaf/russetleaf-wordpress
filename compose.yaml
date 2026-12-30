@@ -1,0 +1,150 @@
+# The Compose setup for the image's smoke test (Phase 1 step 5.1), shared with step 5.4's
+# tests: WordPress read-only, MariaDB with TLS 1.3 required, Valkey with step 4.5's ACL
+# users (and INFO for the object cache, step 5.1 decision 6), and Moto standing in for
+# S3 with a bucket whose ACLs are disabled.
+#
+#   docker compose up --wait --detach --build    # start, built from this folder
+#   docker compose run --rm install              # create the bucket, install WordPress
+#   scripts/test/compose-smoke-test.sh           # all of the above, the checks, and down
+#
+# Every credential here is a fake, test-only value (tests/compose/secrets/), in no
+# provider's key format.
+
+name: russetleaf-wordpress
+
+x-build: &build
+  context: .
+  args:
+    IMAGE_VERSION: v0.0.0-compose
+
+x-wordpress: &wordpress
+  image: russetleaf-wordpress:local
+  build: *build
+  read_only: true
+  environment:
+    WORDPRESS_DB_HOST: mariadb
+    WORDPRESS_DB_NAME: wordpress
+    WORDPRESS_DB_USER_FILE: /run/secrets/wordpress-db-active/username
+    WORDPRESS_DB_PASSWORD_FILE: /run/secrets/wordpress-db-active/password
+    WORDPRESS_DB_SSL_CA: /etc/russetleaf/test-certs/ca.crt
+    WORDPRESS_SALTS_DIR: /run/secrets/wordpress-salts
+    WORDPRESS_REDIS_HOST: valkey
+    WORDPRESS_REDIS_USER: wordpress
+    WORDPRESS_REDIS_PASSWORD_FILE: /run/secrets/valkey-users/wordpress
+    S3_UPLOADS_BUCKET: rl-ci-media-test
+    S3_UPLOADS_REGION: us-east-1
+    S3_UPLOADS_ENDPOINT: http://moto:5000
+    S3_UPLOADS_BUCKET_URL: http://localhost:5000/rl-ci-media-test
+    S3_UPLOADS_KEY_FILE: /run/secrets/wordpress-media-access-key/access_key_id
+    S3_UPLOADS_SECRET_FILE: /run/secrets/wordpress-media-access-key/secret_access_key
+    WP_HOME: http://localhost:8080
+    WP_SITEURL: http://localhost:8080
+    WP_ENVIRONMENT_TYPE: local
+    DISABLE_WP_CRON: "true"
+  volumes:
+    - ./tests/compose/secrets:/run/secrets:ro
+    - certs:/etc/russetleaf/test-certs:ro
+  # The emptyDirs step 5.2's chart mounts
+  tmpfs:
+    - /tmp:mode=1777
+    - /run/apache2:mode=1777
+    - /var/lock/apache2:mode=1777
+    - /var/lib/php/sessions:mode=1777
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  # A test CA, MariaDB's server certificate, and an unrelated second CA (wrong-ca/), made
+  # with PHP's OpenSSL functions in the WordPress image, so no other tool is needed.
+  certs:
+    image: russetleaf-wordpress:local
+    build: *build
+    user: "0:0"
+    read_only: true
+    command: ["php", "/tests/make-certs.php", "/certs"]
+    volumes:
+      - ./tests/compose:/tests:ro
+      - certs:/certs
+
+  mariadb:
+    image: mariadb:11.4.14@sha256:a106fece95d9c406df814614fb6c7922df0687a04b38810c794223e12758eca0
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress_a
+      MARIADB_PASSWORD_FILE: /run/secrets/wordpress-db-active/password
+    volumes:
+      - ./tests/compose/mariadb-tls.cnf:/etc/mysql/conf.d/russetleaf-tls.cnf:ro
+      - ./tests/compose/secrets:/run/secrets:ro
+      - certs:/etc/mysql/certs:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:9.2.2@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+    command: ["valkey-server", "--aclfile", "/etc/valkey/users.acl", "--save", "", "--appendonly", "no"]
+    read_only: true
+    volumes:
+      - ./tests/compose/valkey-users.acl:/etc/valkey/users.acl:ro
+    # With the default user off, PING answers NOAUTH, which shows the server is up and
+    # enforcing authentication (step 4.5's probe).
+    healthcheck:
+      test: ["CMD-SHELL", "r=$$(valkey-cli ping 2>&1); case \"$$r\" in PONG|NOAUTH*) exit 0;; esac; exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  moto:
+    image: motoserver/moto:5.2.7@sha256:9d6a02f85c40484818cece7a5f54cb27ca4a5eabcfe395c8da1462dcd4997219
+    environment:
+      S3_IGNORE_SUBDOMAIN_BUCKETNAME: "true"
+    ports:
+      - "127.0.0.1:5000:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/moto-api/')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  wordpress:
+    <<: *wordpress
+    depends_on:
+      mariadb:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      moto:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "php", "/opt/russetleaf/www/health/healthcheck.php"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # Run with "docker compose run --rm install": the bucket (ACLs disabled, as production's),
+  # then WordPress installed with a throwaway administrator whose generated password is
+  # never printed (--quiet).
+  install:
+    <<: *wordpress
+    profiles: ["install"]
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    entrypoint: ["php", "/tests/install.php"]
+    volumes:
+      - ./tests/compose/secrets:/run/secrets:ro
+      - ./tests/compose:/tests:ro
+      - certs:/etc/russetleaf/test-certs:ro
+
+volumes:
+  certs:

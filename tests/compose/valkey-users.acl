@@ -1,0 +1,2 @@
+user default off resetpass resetkeys resetchannels -@all
+user wordpress on >compose-test-only-valkey-wordpress ~* resetchannels +@all -@dangerous +flushdb +info

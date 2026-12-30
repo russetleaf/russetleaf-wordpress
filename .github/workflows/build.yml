@@ -1,0 +1,421 @@
+# The release build (Phase 1 step 5.1), a reusable workflow called by release.yml (every
+# push to main) and rebuild.yml (weekly). Running the build here, in a reusable workflow,
+# makes every signature's identity this file at refs/heads/main:
+#   https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+# which steps 5.3 and 5.7 and step 6.1's Kyverno policies verify, together with the
+# repository (--certificate-github-workflow-repository), since any public repository can
+# call a public reusable workflow.
+#
+# The jobs that run the repository's code (the Dockerfile, the tests, the scans, the
+# chart's templates) hold only contents: read. The signing credentials (id-token: write,
+# with packages: write and attestations: write) are only in the short publish jobs,
+# which run none of the repository's code: they load the artifact the build job made,
+# check it is the one that job tested (its SHA-256 and the image's config digest), push
+# it, sign and attest it, and verify the result. SLSA v1.1's Build L3 asks the build
+# platform to "prevent secret material used to sign the provenance from being accessible
+# to the user-defined build steps" (https://slsa.dev/spec/v1.1/levels).
+#
+# Jobs: version (the next v<major>.<minor>.<patch>, spec decision 8); image (build,
+# test, scan, SBOM, VEX, the CIS Docker Benchmark report) and image-publish (push by
+# digest, sign, SBOM, VEX and provenance attestations, verify); chart (lint, package)
+# and chart-publish (push by digest, sign, verify); release (the tag and the release
+# notes). Every job runs only for refs/heads/main, so a run
+# started from another branch publishes nothing. The caller grants the permissions;
+# each job takes only what it needs.
+
+name: build
+
+on:
+  workflow_call:
+    outputs:
+      version:
+        description: The release published, v<major>.<minor>.<patch>
+        value: ${{ jobs.version.outputs.version }}
+      image-digest:
+        description: The image's digest
+        value: ${{ jobs.image-publish.outputs.digest }}
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/russetleaf/russetleaf-wordpress
+  CHART_REGISTRY: oci://ghcr.io/russetleaf/charts
+  CHART_REF: ghcr.io/russetleaf/charts/russetleaf-wordpress
+  SIGNER_IDENTITY: https://github.com/russetleaf/russetleaf-wordpress/.github/workflows/build.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
+  REPOSITORY: russetleaf/russetleaf-wordpress
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Work out the next version
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          # The labels of the pull request this commit merged (none for a weekly rebuild)
+          labels="$(gh api "repos/${REPOSITORY}/commits/${SHA}/pulls" --jq '.[0].labels[].name' 2>/dev/null || true)"
+          version="$(python3 tools/next_version.py --tags "$(git tag --list 'v*')" --labels "${labels}")"
+          if git rev-parse -q --verify "refs/tags/${version}" >/dev/null; then
+            echo "::error::the tag ${version} already exists"
+            exit 1
+          fi
+          echo "version=${version}" >>"${GITHUB_OUTPUT}"
+          echo "Releasing ${version}"
+
+  # Build, test and scan: the repository's code, with no signing or publishing credential
+  image:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      tar-sha256: ${{ steps.save.outputs.tar-sha256 }}
+      evidence-sha256: ${{ steps.cis.outputs.evidence-sha256 }}
+      config-digest: ${{ steps.save.outputs.config-digest }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: trivy container-structure-test
+      - name: Build
+        env:
+          SHA: ${{ github.sha }}
+        run: >-
+          docker build --pull --provenance=false --sbom=false
+          --build-arg "IMAGE_VERSION=${VERSION}"
+          --label "org.opencontainers.image.revision=${SHA}"
+          -t russetleaf-wordpress:local .
+      - name: Check the image's structure
+        run: container-structure-test test --image russetleaf-wordpress:local --config tests/container-structure-test.yaml
+      - name: Merge the VEX statements
+        run: python3 tools/merge_vex.py --out .vex/merged.openvex.json --id "${VERSION}"
+      - name: Scan (critical vulnerabilities with a fix, and any secret, fail the release)
+        run: |
+          trivy image --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 \
+            --vex .vex/merged.openvex.json russetleaf-wordpress:local
+          trivy image --scanners secret --exit-code 1 russetleaf-wordpress:local
+      # The CIS Docker Benchmark report on the image being released, kept as evidence
+      # (review finding 6h): a report, not a gate, as on pull requests. It stays a workflow
+      # artifact, kept 90 days, with its SHA-256 beside it and in the job's outputs; whether
+      # it is also published with the release is a decision pending (spec 5.1)
+      - name: CIS Docker Benchmark (report, kept as a workflow artifact)
+        id: cis
+        run: |
+          mkdir -p evidence
+          report="cis-docker-benchmark-wordpress-${VERSION}.json"
+          trivy image --compliance docker-cis-1.6.0 --report summary russetleaf-wordpress:local
+          trivy image --compliance docker-cis-1.6.0 --report all --format json \
+            --output "evidence/${report}" russetleaf-wordpress:local
+          (cd evidence && sha256sum "${report}" >"${report}.sha256")
+          echo "evidence-sha256=$(sha256sum "evidence/${report}" | cut -d ' ' -f 1)" >>"${GITHUB_OUTPUT}"
+          echo "CIS Docker Benchmark report \`${report}\`: SHA-256 \`$(cut -d ' ' -f 1 "evidence/${report}.sha256")\`" >>"${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evidence
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Write the SBOM, and save the image for the publish job
+        id: save
+        run: |
+          mkdir -p out
+          trivy image --format spdx-json --output out/sbom.spdx.json russetleaf-wordpress:local
+          cp .vex/merged.openvex.json out/merged.openvex.json
+          docker save -o out/image.tar russetleaf-wordpress:local
+          # The image's config digest (content-addressed: it covers every layer's
+          # uncompressed digest), which the publish job compares with the pushed image
+          config="$(tar -xOf out/image.tar manifest.json | jq -r '.[0].Config')"
+          config="${config##*/}"
+          config="sha256:${config%.json}"
+          [[ "${config}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "config-digest=${config}" >>"${GITHUB_OUTPUT}"
+          echo "tar-sha256=$(sha256sum out/image.tar | cut -d ' ' -f 1)" >>"${GITHUB_OUTPUT}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: out/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Push, sign, attest and verify the tested image: none of the repository's code runs
+  # here (the checkout is .mise.toml alone, for the cosign version)
+  image-publish:
+    needs: [version, image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      tlog: ${{ steps.sign.outputs.tlog }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .mise.toml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: cosign
+          # No cache: the publish jobs run none of the repository's code, and a cache
+          # entry written by another job of the run could reach the signing credentials.
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: out
+      - name: Load the image the build job tested
+        env:
+          TAR_SHA256: ${{ needs.image.outputs.tar-sha256 }}
+        run: |
+          echo "${TAR_SHA256}  out/image.tar" | sha256sum -c --strict -
+          docker load -i out/image.tar
+      - name: Push by digest, and check the pushed image is the one tested
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+          CONFIG_DIGEST: ${{ needs.image.outputs.config-digest }}
+        run: |
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "${ACTOR}" --password-stdin
+          # Versions are immutable: never overwrite a tag
+          if docker manifest inspect "${IMAGE}:${VERSION}" >/dev/null 2>&1; then
+            echo "::error::${IMAGE}:${VERSION} already exists"
+            exit 1
+          fi
+          docker tag russetleaf-wordpress:local "${IMAGE}:${VERSION}"
+          docker tag russetleaf-wordpress:local "${IMAGE}:sha-${SHA::7}"
+          docker push "${IMAGE}:${VERSION}"
+          docker push "${IMAGE}:sha-${SHA::7}"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "${IMAGE}:${VERSION}")"
+          digest="${digest#*@}"
+          [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          # The pushed manifest's config digest must be the tested image's (an image
+          # index, as the containerd image store may push, is followed to its manifest)
+          manifest="$(docker buildx imagetools inspect --raw "${IMAGE}@${digest}")"
+          if [[ -z "$(jq -r '.config.digest // empty' <<<"${manifest}")" ]]; then
+            child="$(jq -r '[.manifests[] | select(.platform.os == "linux")] | first | .digest' <<<"${manifest}")"
+            manifest="$(docker buildx imagetools inspect --raw "${IMAGE}@${child}")"
+          fi
+          pushed="$(jq -r '.config.digest' <<<"${manifest}")"
+          if [[ "${pushed}" != "${CONFIG_DIGEST}" ]]; then
+            echo "::error::the pushed image's config digest ${pushed} is not the tested image's ${CONFIG_DIGEST}"
+            exit 1
+          fi
+          echo "digest=${digest}" >>"${GITHUB_OUTPUT}"
+          echo "Pushed ${IMAGE}@${digest} (config ${pushed}, as tested)"
+      - name: Sign, and attach the SBOM and VEX as signed attestations
+        id: sign
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          ref="${IMAGE}@${DIGEST}"
+          cosign sign --yes "${ref}" 2>&1 | tee sign.log
+          cosign attest --yes --type spdxjson --predicate out/sbom.spdx.json "${ref}" 2>&1 | tee -a sign.log
+          cosign attest --yes --type openvex --predicate out/merged.openvex.json "${ref}" 2>&1 | tee -a sign.log
+          # The transparency-log entries, for the release notes
+          echo "tlog=$(grep -oE 'tlog entry created with index: [0-9]+' sign.log | grep -oE '[0-9]+$' | paste -sd ' ' -)" >>"${GITHUB_OUTPUT}"
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Verify the signature, the attestations and the provenance on the pushed digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="${IMAGE}@${DIGEST}"
+          identity=(--certificate-identity "${SIGNER_IDENTITY}" --certificate-oidc-issuer "${OIDC_ISSUER}"
+            --certificate-github-workflow-repository "${REPOSITORY}")
+          cosign verify "${identity[@]}" "${ref}" >/dev/null
+          cosign verify-attestation --type spdxjson "${identity[@]}" "${ref}" >/dev/null
+          cosign verify-attestation --type openvex "${identity[@]}" "${ref}" >/dev/null
+          gh attestation verify "oci://${ref}" --repo "${REPOSITORY}" \
+            --signer-workflow "${REPOSITORY}/.github/workflows/build.yml" \
+            --source-ref refs/heads/main --deny-self-hosted-runners
+          echo "Verified ${ref}"
+
+  # Lint and package the chart: the repository's code, with no publishing credential
+  chart:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tgz-sha256: ${{ steps.package.outputs.tgz-sha256 }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: helm
+      - name: Lint and package
+        id: package
+        run: |
+          helm lint --strict chart
+          helm package chart --version "${VERSION}" --app-version "${VERSION}" -d dist
+          echo "tgz-sha256=$(sha256sum "dist/russetleaf-wordpress-${VERSION}.tgz" | cut -d ' ' -f 1)" >>"${GITHUB_OUTPUT}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chart
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Push, sign and verify the packaged chart: none of the repository's code runs here
+  chart-publish:
+    # The image must be published first: a chart whose appVersion names an image
+    # that was never pushed is never published or signed.
+    needs: [version, chart, image-publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+      tlog: ${{ steps.sign.outputs.tlog }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .mise.toml
+          sparse-checkout-cone-mode: false
+      - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
+        with:
+          install_args: helm cosign
+          # No cache, as in image-publish.
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: chart
+          path: dist
+      - name: Push by digest the package the chart job made
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          TGZ_SHA256: ${{ needs.chart.outputs.tgz-sha256 }}
+        run: |
+          package="dist/russetleaf-wordpress-${VERSION}.tgz"
+          echo "${TGZ_SHA256}  ${package}" | sha256sum -c --strict -
+          echo "${GH_TOKEN}" | helm registry login ghcr.io -u "${ACTOR}" --password-stdin
+          # Versions are immutable: never overwrite a chart version
+          if helm show chart "${CHART_REGISTRY}/russetleaf-wordpress" --version "${VERSION}" >/dev/null 2>&1; then
+            echo "::error::${CHART_REGISTRY}/russetleaf-wordpress:${VERSION} already exists"
+            exit 1
+          fi
+          helm push "${package}" "${CHART_REGISTRY}" 2>&1 | tee push.log
+          digest="$(grep -oE 'sha256:[0-9a-f]{64}' push.log | head -n 1)"
+          [[ -n "${digest}" ]]
+          echo "digest=${digest}" >>"${GITHUB_OUTPUT}"
+      - name: Sign
+        id: sign
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          echo "${GH_TOKEN}" | cosign login ghcr.io -u "${ACTOR}" --password-stdin
+          cosign sign --yes "${CHART_REF}@${DIGEST}" 2>&1 | tee sign.log
+          echo "tlog=$(grep -oE 'tlog entry created with index: [0-9]+' sign.log | grep -oE '[0-9]+$' | paste -sd ' ' -)" >>"${GITHUB_OUTPUT}"
+      - name: Verify the signature on the pushed digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: >-
+          cosign verify --certificate-identity "${SIGNER_IDENTITY}"
+          --certificate-oidc-issuer "${OIDC_ISSUER}"
+          --certificate-github-workflow-repository "${REPOSITORY}"
+          "${CHART_REF}@${DIGEST}" >/dev/null
+
+  release:
+    needs: [version, image-publish, chart-publish]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE_DIGEST: ${{ needs.image-publish.outputs.digest }}
+      CHART_DIGEST: ${{ needs.chart-publish.outputs.digest }}
+      IMAGE_TLOG: ${{ needs.image-publish.outputs.tlog }}
+      CHART_TLOG: ${{ needs.chart-publish.outputs.tlog }}
+    steps:
+      - name: Write the release notes, then tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          links() {
+            local index
+            if [[ -z "$1" ]]; then
+              echo "  - Recorded in the Sigstore bundle attached to the artifact (\`cosign download attestation\`)"
+              return
+            fi
+            for index in $1; do
+              echo "  - [Rekor log index ${index}](https://search.sigstore.dev/?logIndex=${index})"
+            done
+          }
+          {
+            echo "## ${VERSION}"
+            echo
+            echo "- **Image:** \`${IMAGE}@${IMAGE_DIGEST}\` (tags \`${VERSION}\`, \`sha-${SHA::7}\`)"
+            echo "- **Chart:** \`${CHART_REF}@${CHART_DIGEST}\` (version \`${VERSION}\`)"
+            echo "- **Commit:** ${SHA}"
+            echo "- **Build:** ${RUN_URL}"
+            echo "- **Image signature, SBOM and VEX attestations, transparency log:**"
+            links "${IMAGE_TLOG}"
+            echo "- **Chart signature, transparency log:**"
+            links "${CHART_TLOG}"
+            echo
+            echo "Verify:"
+            echo
+            echo '```bash'
+            echo "cosign verify --certificate-identity ${SIGNER_IDENTITY} --certificate-oidc-issuer ${OIDC_ISSUER} --certificate-github-workflow-repository ${REPOSITORY} ${IMAGE}@${IMAGE_DIGEST}"
+            echo "gh attestation verify oci://${IMAGE}@${IMAGE_DIGEST} --repo ${REPOSITORY} --signer-workflow ${REPOSITORY}/.github/workflows/build.yml --source-ref refs/heads/main --deny-self-hosted-runners"
+            echo "cosign verify --certificate-identity ${SIGNER_IDENTITY} --certificate-oidc-issuer ${OIDC_ISSUER} --certificate-github-workflow-repository ${REPOSITORY} ${CHART_REF}@${CHART_DIGEST}"
+            echo '```'
+          } >notes.md
+          gh release create "${VERSION}" --repo "${REPOSITORY}" --target "${SHA}" --title "${VERSION}" --notes-file notes.md

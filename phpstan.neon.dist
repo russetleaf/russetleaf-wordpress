@@ -1,0 +1,23 @@
+# PHPStan on the project's own PHP, with WordPress's functions known through
+# szepeviktor/phpstan-wordpress (loaded by phpstan/extension-installer).
+# This program is licensed under the terms of the GNU General Public License v3.0.
+parameters:
+    level: 8
+    paths:
+        - wp-content/db.php
+        - wp-content/mu-plugins/russetleaf-loader.php
+        - wp-content/mu-plugins/harden-users
+        - wp-content/mu-plugins/metrics
+        - wp-content/mu-plugins/s3-endpoint
+        - wp-content/mu-plugins/security-headers
+        - wp-content/mu-plugins/smtp-ses
+        - wp-content/mu-plugins/trace-ids
+        - wp-content/mu-plugins/xmlrpc-off
+        - www
+    bootstrapFiles:
+        - tests/phpstan/bootstrap.php
+    # The loader requires the third-party plugins, which PHPStan does not analyse.
+    excludePaths:
+        analyseAndScan:
+            - wp-content/mu-plugins/redis-cache
+            - wp-content/mu-plugins/s3-uploads

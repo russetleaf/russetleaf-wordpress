@@ -1,0 +1,21 @@
+# The chart's values. Step 5.1 builds the skeleton; step 5.2 adds the Deployment, the
+# CronJob, the Jobs, the Service, the monitoring and the network policy, with their
+# values here and in values.schema.json, which refuses unknown keys.
+
+# The Deployment's name; the overlay pins it to "wordpress" (the rotation job's Role
+# allows only a Deployment of that name).
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/russetleaf/russetleaf-wordpress
+  # Production always deploys by digest (sha256:<64 hex>), set by the promotion pull
+  # request (step 5.3).
+  digest: ""
+  # A tag instead of a digest, only for the image loaded into kind (step 5.4).
+  tag: ""
+  pullPolicy: IfNotPresent
+
+database:
+  # How db.php signs in: "password" (the Secret wordpress-db-active); "iam" is Phase 3's
+  # extension point and is refused by the image until then.
+  auth: password

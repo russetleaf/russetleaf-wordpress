@@ -1,0 +1,69 @@
+# Opengrep rules for the image's own PHP (the must-use plugins, db.php, wp-config.php and
+# the files Apache serves outside WordPress), run in the pull-request workflow beside
+# PHPCS. They catch what the WordPress Coding Standards do not, or catch it twice where a
+# mistake would be serious: request data printed or executed, and TLS checks turned off.
+# This program is licensed under the terms of the GNU General Public License v3.0.
+rules:
+  - id: php-echo-request-data
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Request data is printed without escaping. Escape it for its context (esc_html(),
+      esc_attr(), esc_url(), wp_json_encode()).
+    patterns:
+      - pattern-either:
+          - pattern: echo <... $_GET ...>;
+          - pattern: echo <... $_POST ...>;
+          - pattern: echo <... $_REQUEST ...>;
+          - pattern: echo <... $_COOKIE ...>;
+          - pattern: echo <... $_SERVER ...>;
+          - pattern: print <... $_GET ...>;
+          - pattern: print <... $_POST ...>;
+          - pattern: print <... $_REQUEST ...>;
+      - pattern-not: echo <... esc_html(...) ...>;
+      - pattern-not: echo <... esc_attr(...) ...>;
+      - pattern-not: echo <... esc_url(...) ...>;
+      - pattern-not: echo <... wp_json_encode(...) ...>;
+
+  - id: php-code-execution
+    languages: [php]
+    severity: ERROR
+    message: >-
+      Code or commands built at runtime. The image's code never needs eval(),
+      create_function(), or shell commands; remove it.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: create_function(...)
+      - pattern: assert($X)
+      - pattern: shell_exec(...)
+      - pattern: exec(...)
+      - pattern: system(...)
+      - pattern: passthru(...)
+      - pattern: popen(...)
+      - pattern: proc_open(...)
+
+  - id: php-unserialize-request-data
+    languages: [php]
+    severity: ERROR
+    message: Request data passed to unserialize() can create arbitrary objects; use json_decode().
+    pattern-either:
+      - pattern: unserialize(<... $_GET ...>, ...)
+      - pattern: unserialize(<... $_POST ...>, ...)
+      - pattern: unserialize(<... $_REQUEST ...>, ...)
+      - pattern: unserialize(<... $_COOKIE ...>, ...)
+
+  - id: php-tls-verification-off
+    languages: [php]
+    severity: ERROR
+    message: >-
+      A TLS certificate check is turned off. The database, SES and S3 connections must
+      check the server's certificate.
+    pattern-either:
+      - pattern: $FLAGS | MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT
+      - pattern: MYSQLI_CLIENT_SSL_DONT_VERIFY_SERVER_CERT | $FLAGS
+      - pattern: curl_setopt($H, CURLOPT_SSL_VERIFYPEER, false)
+      - pattern: curl_setopt($H, CURLOPT_SSL_VERIFYHOST, 0)
+      - pattern: "['verify_peer' => false, ...]"
+      - pattern: "array(..., 'verify_peer' => false, ...)"
+      - pattern: mysqli_options($DBH, MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, false)
+      - pattern: mysqli_options($DBH, MYSQLI_OPT_SSL_VERIFY_SERVER_CERT, 0)

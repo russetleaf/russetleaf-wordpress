@@ -1,0 +1,77 @@
+{
+    "name": "russetleaf/russetleaf-wordpress",
+    "description": "The RussetLeaf WordPress image: third-party plugins and PHP packages, installed from composer.lock at build time.",
+    "type": "project",
+    "license": "GPL-3.0-or-later",
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://wpackagist.org",
+            "only": [
+                "wpackagist-plugin/*",
+                "wpackagist-theme/*"
+            ]
+        }
+    ],
+    "require": {
+        "php": "~8.5.0",
+        "composer/installers": "^2.4",
+        "humanmade/s3-uploads": "^3.0.14",
+        "open-telemetry/exporter-otlp": "^1.8",
+        "open-telemetry/opentelemetry-auto-curl": "^0.4.0",
+        "open-telemetry/opentelemetry-auto-wordpress": "^0.3.1",
+        "open-telemetry/sdk": "^1.21",
+        "php-http/guzzle7-adapter": "^1.1",
+        "wpackagist-plugin/redis-cache": "^3.1.2",
+        "wpackagist-theme/twentytwentyfive": "^1.5"
+    },
+    "require-dev": {
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.2",
+        "php-stubs/wordpress-stubs": "^7.2",
+        "phpstan/extension-installer": "^1.4",
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^13.5",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "wp-coding-standards/wpcs": "^3.4"
+    },
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "php-http/discovery": false,
+            "phpstan/extension-installer": true,
+            "tbachert/spi": true
+        },
+        "optimize-autoloader": true,
+        "platform": {
+            "ext-curl": "8.5.14",
+            "ext-mysqli": "8.5.14",
+            "ext-opentelemetry": "1.5.0",
+            "php": "8.5.14"
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "installer-paths": {
+            "wp-content/mu-plugins/{$name}/": [
+                "humanmade/s3-uploads",
+                "wpackagist-plugin/redis-cache"
+            ],
+            "wp-content/plugins/{$name}/": [
+                "type:wordpress-plugin"
+            ],
+            "wp-content/themes/{$name}/": [
+                "type:wordpress-theme"
+            ]
+        }
+    },
+    "scripts": {
+        "lint": [
+            "@lint:phpcs",
+            "@lint:phpstan"
+        ],
+        "lint:phpcs": "phpcs",
+        "lint:phpstan": "phpstan analyse --no-progress --memory-limit=1G",
+        "test:unit": "phpunit"
+    }
+}
