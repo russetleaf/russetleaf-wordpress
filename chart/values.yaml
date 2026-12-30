@@ -113,6 +113,8 @@ oidc:
   # Google's, from its discovery document
   # (https://accounts.google.com/.well-known/openid-configuration, read 2026-12-28).
   # The network policy allows the four endpoints' hostnames on 443.
+  # PENDING step 5.8 decision 7 (the operator's): whether WordPress's pods may reach
+  # Google's OpenID Connect endpoints, and how.
   issuer: https://accounts.google.com
   endpoints:
     login: https://accounts.google.com/o/oauth2/v2/auth

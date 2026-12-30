@@ -13,7 +13,9 @@ complete:
   DNS rule, which toFQDNs needs to learn the names' addresses), S3 and the SES SMTP
   endpoint by DNS name, the OpenID Connect endpoints' hostnames on 443 when oidc is on
   (Google's four: accounts.google.com, oauth2.googleapis.com,
-  openidconnect.googleapis.com, www.googleapis.com; step 5.8), and the OpenTelemetry
+  openidconnect.googleapis.com, www.googleapis.com; step 5.8; PENDING step 5.8
+  decision 7, the operator's: whether the pods may reach these endpoints, and how),
+  and the OpenTelemetry
   collector when set. Nothing else: no WordPress.org update checks, no outbound HTTP
   from plugins.
 The exporter reads mod_status over the pod's loopback, which no policy filters.
