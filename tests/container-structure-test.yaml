@@ -52,9 +52,12 @@ fileExistenceTests:
   - name: the file manifest
     path: /opt/russetleaf/manifest/plugins.sha256
     shouldExist: true
-  - name: no RDS CA bundle until Phase 3
+  - name: AWS's RDS CA bundle (I1-45), owned by root and readable by all
     path: /etc/russetleaf/rds/global-bundle.pem
-    shouldExist: false
+    shouldExist: true
+    uid: 0
+    gid: 0
+    permissions: "-rw-r--r--"
   - name: WP-CLI
     path: /usr/local/bin/wp
     shouldExist: true
@@ -101,6 +104,10 @@ fileContentTests:
     path: /etc/apache2/ports.conf
     expectedContents: ["(?m)^Listen 8080$", "(?m)^Listen 9118$"]
     excludedContents: ["(?m)^Listen 80$", "(?m)^Listen 443$"]
+  - name: the RDS CA bundle starts with a PEM certificate header and holds no private key
+    path: /etc/russetleaf/rds/global-bundle.pem
+    expectedContents: ["^-----BEGIN CERTIFICATE-----"]
+    excludedContents: ["PRIVATE KEY"]
   - name: security.txt names the contact and an expiry
     path: /opt/russetleaf/www/well-known/security.txt
     expectedContents: ["(?m)^Contact: mailto:security@russetleaf.dev$", "(?m)^Expires: ", "(?m)^Canonical: https://russetleaf.dev/.well-known/security.txt$"]
@@ -122,6 +129,15 @@ commandTests:
     command: apache2ctl
     args: ["-t"]
     expectedError: ["Syntax OK"]
+  - name: every certificate in the RDS CA bundle parses and its subject CN starts with 'Amazon RDS '
+    command: php
+    args:
+      - "-r"
+      # No "$" anywhere: container-structure-test expands $NAME in arguments, so PHP variables
+      # would arrive empty; the closures read their argument with func_get_arg(0) instead.
+      - "echo (function () { return [] === func_get_arg(0) || in_array(false, func_get_arg(0), true) ? 'bad' : 'ok ' . count(func_get_arg(0)); })(array_map(function () { return str_starts_with(openssl_x509_parse(func_get_arg(0) . PHP_EOL . '-----END CERTIFICATE-----')['subject']['CN'] ?? '', 'Amazon RDS '); }, array_values(array_filter(array_map('trim', explode('-----END CERTIFICATE-----', file_get_contents('/etc/russetleaf/rds/global-bundle.pem')))))));"
+    expectedOutput: ["^ok [1-9][0-9]*$"]
+    exitCode: 0
   - name: WP-CLI runs
     command: wp
     args: ["--version"]
