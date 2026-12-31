@@ -108,7 +108,7 @@ pre-commit run --all-files
 
 `composer install` puts S3-Uploads and Redis Object Cache in `wp-content/mu-plugins/` in the checkout, where Git ignores them; the image installs them from `composer.lock` itself.
 
-The AWS SDK for PHP is trimmed to the service clients the image uses, in the checkout and in the image alike: `composer.json`'s `pre-autoload-dump` script runs the SDK's `removeUnusedServices`, which deletes every client except those listed under `extra.aws/aws-sdk-php` (`S3` for S3-Uploads, `Sqs` for the summary queue, `Sts` for the web-identity credentials) and those the SDK keeps for its own use (`Kms`, `S3`, `Signin`, `SSO`, `SSOOIDC`, `Sts`). A plugin that needs another AWS service adds its client's namespace to that list in the same change; a client already deleted from a checkout comes back with `composer reinstall aws/aws-sdk-php`.
+The AWS SDK for PHP is trimmed to the service clients the image uses, in the checkout and in the image alike: `composer.json`'s `pre-autoload-dump` script runs the SDK's `removeUnusedServices`, which deletes every client except those listed under `extra.aws/aws-sdk-php` (`S3` for S3-Uploads, `Sqs` for the summary queue, `Sts` for the web-identity credentials) and those the SDK keeps for its own use (`Kms`, `S3`, `Signin`, `SSO`, `SSOOIDC`, `Sts`, the six names in the SDK's source at version 3.415.6). A plugin that needs another AWS service adds its client's namespace to that list in the same change; a client already deleted from a checkout comes back with `composer reinstall aws/aws-sdk-php` once its namespace is in that list.
 
 ## Releases
 
