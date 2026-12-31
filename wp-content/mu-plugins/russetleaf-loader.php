@@ -20,6 +20,8 @@ foreach (
 		// The project's own.
 		'harden-users/harden-users.php',
 		'metrics/metrics.php',
+		'oidc-admins/oidc-admins.php',
+		'privacy-exports/privacy-exports.php',
 		's3-endpoint/s3-endpoint.php',
 		'security-headers/security-headers.php',
 		'smtp-ses/smtp-ses.php',

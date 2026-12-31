@@ -15,6 +15,11 @@
  *                                     keyspace counters, read with INFO)
  *   wordpress_info                    1, labeled version, php_version, image_version
  *   wordpress_posts_published, wordpress_comments_pending, wordpress_users  counts
+ *   wordpress_php_memory_limit_bytes  the answering worker's PHP memory_limit, in bytes
+ *   wordpress_php_memory_limit_changeable  1 when WordPress could raise it, else 0
+ *                                     (step 5.2 fixes it with php_admin_value, so 0)
+ * The last two are read from the worker that answers, never from the cache, so they show
+ * what Apache's workers run with.
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -83,6 +88,25 @@ function render( array $values ): string {
 		escape_label( $values['version'] ),
 		escape_label( $values['php_version'] ),
 		escape_label( $values['image_version'] )
+	);
+	return implode( "\n", $lines ) . "\n";
+}
+
+/**
+ * The PHP memory metrics of the worker that answers, in Prometheus's text format.
+ *
+ * @param int  $limit_bytes The worker's memory_limit, in bytes (-1 for no limit).
+ * @param bool $changeable  Whether WordPress could change it (wp_is_ini_value_changeable()).
+ * @return string
+ */
+function render_php_memory( int $limit_bytes, bool $changeable ): string {
+	$lines = array(
+		'# HELP wordpress_php_memory_limit_bytes The answering worker\'s PHP memory_limit, in bytes.',
+		'# TYPE wordpress_php_memory_limit_bytes gauge',
+		'wordpress_php_memory_limit_bytes ' . $limit_bytes,
+		'# HELP wordpress_php_memory_limit_changeable 1 when WordPress could raise memory_limit, else 0.',
+		'# TYPE wordpress_php_memory_limit_changeable gauge',
+		'wordpress_php_memory_limit_changeable ' . ( $changeable ? '1' : '0' ),
 	);
 	return implode( "\n", $lines ) . "\n";
 }
@@ -170,11 +194,23 @@ function collect(): array {
 }
 
 /**
- * The metrics, from the cache when it is less than a minute old.
+ * The metrics: the cached ones, then the answering worker's PHP memory metrics.
  *
  * @return string
  */
 function output(): string {
+	return cached_output() . render_php_memory(
+		wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) ),
+		wp_is_ini_value_changeable( 'memory_limit' )
+	);
+}
+
+/**
+ * The cached metrics, from the cache when it is less than a minute old.
+ *
+ * @return string
+ */
+function cached_output(): string {
 	$cached = get_transient( CACHE_KEY );
 	if ( is_array( $cached ) && isset( $cached['cron_overdue'], $cached['version'], $cached['image_version'] ) ) {
 		/**

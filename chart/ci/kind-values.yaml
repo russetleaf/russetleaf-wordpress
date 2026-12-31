@@ -1,0 +1,37 @@
+# The chart's values in kind (step 5.4's ct install; ct lint renders every ci/*-values.yaml
+# file): the image loaded into kind by tag, one replica on any node, Moto for S3, no
+# SMTP, and none of the kinds a bare kind cluster lacks (the Gateway API's HTTPRoute,
+# Cilium's policy, Prometheus Operator's ServiceMonitor). The test fixtures create the
+# Secrets and the CA ConfigMap the chart mounts, as tests/compose/ does for Compose.
+image:
+  tag: ci
+  pullPolicy: Never
+site:
+  url: http://wordpress.local
+  environmentType: local
+  # The kind site and Moto are served over plain HTTP; with HTTPS forced, WordPress's
+  # wp_get_attachment_url() rewrites media addresses to https ("On SSL front end, URLs
+  # should be HTTPS", wp-includes/post.php), and the test's media check would fail.
+  forceHttps: false
+install:
+  adminUser: rl-ci-admin-test
+  adminEmail: rl-ci-admin-test@example.com
+media:
+  bucket: rl-ci-media-test
+  bucketUrl: http://moto:5000/rl-ci-media-test
+  endpoint: http://moto:5000
+mail:
+  enabled: false
+replicaCount: 1
+placement:
+  nodeLabelValues: []
+exporter:
+  enabled: false
+httpRoute:
+  enabled: false
+serviceMonitor:
+  enabled: false
+networkPolicy:
+  enabled: false
+podDisruptionBudget:
+  enabled: false

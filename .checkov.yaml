@@ -1,9 +1,23 @@
 # Checkov: what this repo scans. Every skip names its check ID and gives a reason.
 # The shared security checks scan the workflows and the Dockerfile with this file; the
-# pull-request workflow scans the chart (--framework helm), which needs Helm installed.
+# pull-request workflow scans the chart as rendered with chart/ci/production-values.yaml
+# (--framework kubernetes), since the chart refuses to render without an image digest,
+# which Checkov's own Helm rendering (the chart's defaults only) cannot give it.
 framework:
   - dockerfile
   - github_actions
+skip-check:
+  # CPU limits: none by design, only requests and a memory limit (ADR 1026: throttling
+  # slows WordPress even on idle nodes; Kyverno requires only memory limits).
+  - CKV_K8S_11
+  # Asks for a Kubernetes NetworkPolicy; the chart's pods have a CiliumNetworkPolicy
+  # (chart/templates/networkpolicy.yaml), which Checkov does not read.
+  # PENDING the operator (step 5.2 decision 12, russetleaf-docs,
+  # docs/specs/phase-1/5.2-wordpress-deployment.md): this skip covers the whole repository,
+  # not only the chart's three pods, so it is row W1 of the statement of applicability
+  # (russetleaf-docs, docs/security/controls-matrix.md), to be accepted as it is or
+  # narrowed to those resources.
+  - CKV2_K8S_6
 skip-path:
   # Installed by composer install in a checkout; third-party code, not the image's build
   - wp-content/mu-plugins/redis-cache

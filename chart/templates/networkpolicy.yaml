@@ -1,0 +1,136 @@
+{{- /*
+The CiliumNetworkPolicy wordpress (step 5.2), for every WordPress pod: the Deployment's,
+the CronJob's and the first-run Job's. A policy with an ingress or an egress section puts
+the selected pods into default-deny for that direction at once, so both lists are
+complete:
+- ingress: the site (8080) from the Gateway (Cilium's ingress entity); the metrics ports
+  (9117, 9118) only from Prometheus. The kubelet's probes (8080, and the exporter's on
+  9117) need no rule: Cilium's policy documentation says "Kubernetes will automatically
+  allow all communication from the local host of all local endpoints", unless the agent
+  runs with --allow-localhost=policy (its default is "auto"), which the cluster's Cilium
+  values do not set. If they ever do, the host entity must be added on 8080 and 9117;
+- egress: MariaDB and Valkey in the release's namespace, DNS through kube-dns (Cilium's
+  DNS rule, which toFQDNs needs to learn the names' addresses), S3 and the SES SMTP
+  endpoint by DNS name, the OpenID Connect endpoints' hostnames on 443 when oidc is on
+  (Google's four: accounts.google.com, oauth2.googleapis.com,
+  openidconnect.googleapis.com, www.googleapis.com; step 5.8; PENDING step 5.8
+  decision 7, the operator's: whether the pods may reach these endpoints, and how),
+  and the OpenTelemetry
+  collector when set. Nothing else: no WordPress.org update checks, no outbound HTTP
+  from plugins.
+The exporter reads mod_status over the pod's loopback, which no policy filters.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy }}
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  endpointSelector:
+    matchLabels:
+      {{- include "russetleaf-wordpress.selectorLabels" . | nindent 6 }}
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ $np.prometheus.namespace }}
+            {{- range $key, $value := $np.prometheus.labels }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - port: "9118"
+              protocol: TCP
+            - port: {{ .Values.exporter.port | quote }}
+              protocol: TCP
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Release.Namespace }}
+            {{- range $key, $value := $np.database.labels }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - port: "3306"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ .Release.Namespace }}
+            {{- range $key, $value := $np.cache.labels }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - port: {{ .Values.cache.port | quote }}
+              protocol: TCP
+    {{- if and .Values.media.enabled $np.s3Names }}
+    - toFQDNs:
+        {{- range $np.s3Names }}
+        - matchName: {{ . | quote }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    {{- end }}
+    {{- if .Values.mail.enabled }}
+    - toFQDNs:
+        - matchName: {{ .Values.mail.host | quote }}
+      toPorts:
+        - ports:
+            - port: {{ .Values.mail.port | quote }}
+              protocol: TCP
+    {{- end }}
+    {{- if .Values.oidc.enabled }}
+    {{- $hosts := list }}
+    {{- range $name, $url := .Values.oidc.endpoints }}
+    {{- $hosts = append $hosts (urlParse $url).host }}
+    {{- end }}
+    - toFQDNs:
+        {{- range ($hosts | uniq | sortAlpha) }}
+        - matchName: {{ . | quote }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    {{- end }}
+    {{- if $np.otlp.namespace }}
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: {{ $np.otlp.namespace }}
+            {{- range $key, $value := $np.otlp.labels }}
+            {{ $key }}: {{ $value | quote }}
+            {{- end }}
+      toPorts:
+        - ports:
+            - port: {{ $np.otlp.port | quote }}
+              protocol: TCP
+    {{- end }}
+{{- end }}

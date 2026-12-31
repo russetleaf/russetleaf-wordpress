@@ -1,0 +1,104 @@
+{{- /*
+The first-run Job wordpress-install (step 5.2, finding 12d): an Argo CD Sync hook in sync
+wave 0, never PostSync (which runs only once the public HTTPRoute is live) nor PreSync
+(which runs before the Application's own Secrets exist on the first sync). Argo CD runs a
+Sync hook "at the same time as the application of the manifests" and goes on to wave 1,
+the HTTPRoute, only once the Job has completed and wave 0 is healthy, so the route never
+exists before WordPress is installed; a failed install stops the sync before it.
+- Idempotent: `wp core is-installed` first, so every later sync skips the install. On an
+  installed site `wp core install` also changes nothing.
+- On every sync, installed or not: the permalink structure (install.permalinkStructure,
+  /%postname%/, spec 8.9), set with `wp rewrite structure` only when it differs. WP-CLI's
+  rewrite structure "Updates the permalink structure." and flushes the rewrite rules kept
+  in the database; never `--hard`, which would "update `.htaccess` rules as well", since
+  the image's Apache site holds WordPress's rules itself (AllowOverride None) on a
+  read-only root filesystem.
+- With oidc on, on every sync: the plugin OpenID Connect Generic Client activated when
+  it is not active, then `wp rewrite flush` (step 5.8), so a fresh database gets it and
+  an active plugin is left alone.
+- `--quiet` keeps WP-CLI from printing the generated administrator password, and
+  `--skip-email` from mailing it, so it is in no log and no mailbox: nobody knows it, and
+  the operator sets a temporary one by hand until Google sign-in (step 5.8).
+- BeforeHookCreation (Argo CD's default, written out): the Job and its log stay until the
+  next sync replaces them.
+Outside Argo CD (helm install in kind, step 5.4) it is a plain Job.
+This program is licensed under the terms of the GNU General Public License v3.0.
+*/ -}}
+{{- if .Values.install.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "russetleaf-wordpress.fullname" . }}-install
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "russetleaf-wordpress.labels" . | nindent 4 }}
+    app.kubernetes.io/component: install
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: {{ .Values.install.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.install.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "russetleaf-wordpress.podLabels" . | nindent 8 }}
+        app.kubernetes.io/component: install
+    spec:
+      {{- include "russetleaf-wordpress.podCommon" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: install
+          image: {{ include "russetleaf-wordpress.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -euo pipefail
+              if wp core is-installed; then
+                echo "WordPress is already installed: nothing to install"
+              else
+                echo "Installing WordPress at ${WP_HOME}"
+                wp core install --url="${WP_HOME}" --title="${RUSSETLEAF_SITE_TITLE}" \
+                  --admin_user="${RUSSETLEAF_ADMIN_USER}" --admin_email="${RUSSETLEAF_ADMIN_EMAIL}" \
+                  --skip-email --quiet
+                wp core is-installed
+                echo "WordPress installed; the administrator ${RUSSETLEAF_ADMIN_USER} has a password nobody was shown"
+              fi
+              # Every sync: the permalink structure, written only when it differs
+              if [[ "$(wp option get permalink_structure)" != "${RUSSETLEAF_PERMALINK_STRUCTURE}" ]]; then
+                wp rewrite structure "${RUSSETLEAF_PERMALINK_STRUCTURE}"
+              else
+                echo "The permalink structure is already ${RUSSETLEAF_PERMALINK_STRUCTURE}"
+              fi
+              {{- if .Values.oidc.enabled }}
+              # Every sync with oidc on: the sign-in plugin active (step 5.8), then the
+              # rewrite rules flushed for any route it registers
+              if wp plugin is-active daggerhart-openid-connect-generic; then
+                echo "OpenID Connect Generic Client is already active"
+              else
+                wp plugin activate daggerhart-openid-connect-generic
+                wp rewrite flush
+              fi
+              {{- end }}
+          env:
+            {{- include "russetleaf-wordpress.env" . | nindent 12 }}
+            - name: RUSSETLEAF_SITE_TITLE
+              value: {{ .Values.site.title | quote }}
+            - name: RUSSETLEAF_ADMIN_USER
+              value: {{ .Values.install.adminUser | quote }}
+            - name: RUSSETLEAF_ADMIN_EMAIL
+              value: {{ required "install.adminEmail must be set" .Values.install.adminEmail | quote }}
+            - name: RUSSETLEAF_PERMALINK_STRUCTURE
+              value: {{ .Values.install.permalinkStructure | quote }}
+          resources:
+            {{- toYaml .Values.resources.jobs | nindent 12 }}
+          securityContext:
+            {{- include "russetleaf-wordpress.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            {{- include "russetleaf-wordpress.volumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "russetleaf-wordpress.volumes" . | nindent 8 }}
+{{- end }}

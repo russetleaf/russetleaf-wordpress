@@ -13,7 +13,9 @@
  *   WORDPRESS_REDIS_PASSWORD_FILE                       Valkey's wordpress user
  *   S3_UPLOADS_KEY_FILE, S3_UPLOADS_SECRET_FILE         the media bucket's access key
  *   WORDPRESS_SMTP_USER_FILE, WORDPRESS_SMTP_PASSWORD_FILE  the SES SMTP credentials
+ *   WORDPRESS_OIDC_CLIENT_ID_FILE, WORDPRESS_OIDC_CLIENT_SECRET_FILE  the Google OAuth client
  *   WORDPRESS_DB_SSL_CA                                 the CA bundle MariaDB's certificate is checked with
+ *   RUSSETLEAF_FORCE_HTTPS                              "false" only for local plain HTTP (default "true")
  *
  * This program is licensed under the terms of the GNU General Public License v3.0.
  *
@@ -157,13 +159,49 @@ if ( false !== getenv( 'S3_UPLOADS_BUCKET' ) ) {
 	define( 'S3_UPLOADS_AUTOENABLE', true );
 }
 
+// ** Admin sign-in: OpenID Connect Generic Client (step 5.8, ADR 1008) ** //
+// Set only when the chart's oidc.enabled sets WORDPRESS_OIDC_ISSUER. Every setting is a
+// constant, which the plugin uses in place of its stored option and never saves to the
+// database, so the admin screens cannot change it. The client secret is read from its
+// mounted file, never a variable. Who may sign in is the must-use plugin oidc-admins'.
+if ( '' !== (string) getenv( 'WORDPRESS_OIDC_ISSUER' ) ) {
+	define( 'OIDC_CLIENT_ID', getenv_docker( 'WORDPRESS_OIDC_CLIENT_ID', '' ) );
+	define( 'OIDC_CLIENT_SECRET', getenv_docker( 'WORDPRESS_OIDC_CLIENT_SECRET', '' ) );
+	define( 'OIDC_ISSUER', getenv( 'WORDPRESS_OIDC_ISSUER' ) );
+	define( 'OIDC_ENDPOINT_LOGIN_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_LOGIN_URL', '' ) );
+	define( 'OIDC_ENDPOINT_TOKEN_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_TOKEN_URL', '' ) );
+	define( 'OIDC_ENDPOINT_USERINFO_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_USERINFO_URL', '' ) );
+	define( 'OIDC_ENDPOINT_JWKS_URL', getenv_docker( 'WORDPRESS_OIDC_ENDPOINT_JWKS_URL', '' ) );
+	define( 'OIDC_CLIENT_SCOPE', 'openid email profile' );
+	define( 'OIDC_ENABLE_PKCE', 1 );
+	// /wp-login.php sends the browser to the provider at once.
+	define( 'OIDC_LOGIN_TYPE', 'auto' );
+	// PENDING step 5.8 decision 5 (the operator's): whether a first sign-in creates an
+	// account. Set to 0, the spec's recommendation B: no account is created at sign-in;
+	// each one is made beforehand with wp-cli (wp user create), and a sign-in is only
+	// linked to an existing account by its verified address, never an unverified one.
+	// The administrator the install Job creates is NOT linked as installed: its address
+	// is install.adminEmail, a Google group nobody signs in as, so it must first be set
+	// to the admin's Workspace address (wp user update rl-admin --user_email=...); until
+	// then the sign-in is refused with "Can not authorize.". Options A and C would set 1,
+	// where oidc-admins still limits creation to allowed addresses.
+	define( 'OIDC_CREATE_IF_DOES_NOT_EXIST', 0 );
+	define( 'OIDC_LINK_EXISTING_USERS', 1 );
+	define( 'OIDC_LINK_UNVERIFIED_USERS', 0 );
+	define( 'OIDC_ENFORCE_PRIVACY', 0 );
+}
+
 // ** OpenTelemetry: off unless OTEL_PHP_AUTOLOAD_ENABLED=true (read by the SDK) ** //
 
-// Behind the gateway: WordPress builds HTTPS links when the request reached the gateway
-// over HTTPS.
-// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated,WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- compared with a constant only.
-if ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === strtolower( trim( explode( ',', $_SERVER['HTTP_X_FORWARDED_PROTO'] )[0] ) ) ) {
+// ** HTTPS (step 5.2's decision on X-Forwarded-Proto: option B) ** //
+// Every public request reaches the site only through Cloudflare over HTTPS and the
+// tunnel, while the cluster's gateway replaces X-Forwarded-Proto with "http" (Cilium's
+// default), so the header cannot be read. The site therefore always counts as HTTPS,
+// unless RUSSETLEAF_FORCE_HTTPS is "false" (the local Compose setup only), and the admin
+// pages require it (FORCE_SSL_ADMIN, as WordPress's HTTPS guide shows).
+if ( 'false' !== strtolower( (string) getenv_docker( 'RUSSETLEAF_FORCE_HTTPS', 'true' ) ) ) {
 	$_SERVER['HTTPS'] = 'on';
+	define( 'FORCE_SSL_ADMIN', true );
 }
 
 /** Absolute path to the WordPress directory. */

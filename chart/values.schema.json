@@ -1,9 +1,55 @@
 {
   "$schema": "https://json-schema.org/draft-07/schema#",
   "title": "russetleaf-wordpress values",
-  "description": "The chart's values. Unknown keys are refused, so a misspelled value fails helm lint and helm template. Step 5.2 adds the keys for what the chart deploys.",
+  "description": "The chart's values. Unknown keys are refused at every level, so a misspelled or wrongly typed value fails helm lint and helm template.",
   "type": "object",
   "additionalProperties": false,
+  "definitions": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+    },
+    "labels": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "quantity": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?(m|Ki|Mi|Gi)?$"
+    },
+    "resources": {
+      "description": "Requests for CPU and memory and a memory limit; no CPU limit (ADR 1026).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requests", "limits"],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu", "memory"],
+          "properties": {
+            "cpu": { "$ref": "#/definitions/quantity" },
+            "memory": { "$ref": "#/definitions/quantity" }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["memory"],
+          "properties": {
+            "memory": { "$ref": "#/definitions/quantity" }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "fullnameOverride": {
       "description": "The Deployment's name; the on-premises overlay sets wordpress.",
@@ -15,10 +61,7 @@
       "additionalProperties": false,
       "required": ["repository"],
       "properties": {
-        "repository": {
-          "type": "string",
-          "minLength": 1
-        },
+        "repository": { "type": "string", "minLength": 1 },
         "digest": {
           "description": "The image digest, which production always deploys by.",
           "type": "string",
@@ -29,10 +72,43 @@
           "type": "string",
           "pattern": "^([A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?$"
         },
-        "pullPolicy": {
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "description": "WordPress's home and site URL, with no trailing slash.",
           "type": "string",
-          "enum": ["Always", "IfNotPresent", "Never"]
-        }
+          "pattern": "^(https?://[a-z0-9.-]+(:[0-9]+)?)?$"
+        },
+        "environmentType": { "type": "string", "enum": ["local", "development", "staging", "production"] },
+        "forceHttps": {
+          "description": "Rendered as RUSSETLEAF_FORCE_HTTPS: true sets HTTPS on and FORCE_SSL_ADMIN (step 5.2, the decision on X-Forwarded-Proto, option B); false only for plain-HTTP test sites.",
+          "type": "boolean"
+        },
+        "title": { "type": "string", "minLength": 1 }
+      }
+    },
+    "install": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "adminUser": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,59}$" },
+        "adminEmail": {
+          "type": "string",
+          "pattern": "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+)?$"
+        },
+        "permalinkStructure": {
+          "description": "The permalink structure the Job sets on every sync when it differs (spec 8.9).",
+          "type": "string",
+          "pattern": "^/([-a-z0-9_%]+/)+$"
+        },
+        "backoffLimit": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 60 }
       }
     },
     "database": {
@@ -43,7 +119,225 @@
           "description": "How db.php signs in: password now; iam in Phase 3.",
           "type": "string",
           "enum": ["password", "iam"]
+        },
+        "host": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "secretName": { "$ref": "#/definitions/name" },
+        "caConfigMap": { "$ref": "#/definitions/name" }
+      }
+    },
+    "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" },
+        "user": { "type": "string", "minLength": 1 },
+        "secretName": { "$ref": "#/definitions/name" },
+        "secretKey": { "type": "string", "minLength": 1 }
+      }
+    },
+    "salts": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "secretName": { "$ref": "#/definitions/name" }
+      }
+    },
+    "media": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "bucket": { "type": "string", "pattern": "^([a-z0-9][a-z0-9.-]{1,61}[a-z0-9])?$" },
+        "region": { "type": "string", "pattern": "^[a-z]{2}-[a-z]+-[0-9]$" },
+        "bucketUrl": {
+          "description": "The media URL, with no trailing slash.",
+          "type": "string",
+          "pattern": "^(https?://[^/\\s]+(/[^\\s]*[^/\\s])?)?$"
+        },
+        "endpoint": { "type": "string", "pattern": "^(https?://\\S+)?$" },
+        "secretName": { "$ref": "#/definitions/name" }
+      }
+    },
+    "mail": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "host": { "type": "string", "minLength": 1 },
+        "port": { "$ref": "#/definitions/port" },
+        "secretName": { "$ref": "#/definitions/name" },
+        "from": { "type": "string", "pattern": "^([^@\\s]+@[^@\\s]+\\.[^@\\s]+)?$" },
+        "fromName": { "type": "string" }
+      }
+    },
+    "oidc": {
+      "description": "Admin sign-in through OpenID Connect (step 5.8, ADR 1008).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "issuer": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+        "endpoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["login", "token", "userinfo", "jwks"],
+          "properties": {
+            "login": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "token": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "userinfo": { "type": "string", "pattern": "^https?://[^\\s]+$" },
+            "jwks": { "type": "string", "pattern": "^https?://[^\\s]+$" }
+          }
+        },
+        "allowedEmails": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[^@\\s,]+@[^@\\s,]+\\.[^@\\s,]+$" }
+        },
+        "hostedDomain": { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+        "secretName": { "$ref": "#/definitions/name" }
+      }
+    },
+    "replicaCount": { "type": "integer", "minimum": 1, "maximum": 4 },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nodeLabel": { "type": "string", "minLength": 1 },
+        "nodeLabelValues": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "apache": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxRequestWorkers": {
+          "description": "Workers per pod; workers x (replicas + 1) + 2 must stay under MariaDB's 50 connections per user.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
         }
+      }
+    },
+    "hostUsers": {
+      "description": "User namespaces (spec decision 4A): null leaves the field out; false once tested on the nodes.",
+      "type": ["boolean", "null"]
+    },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wordpress", "exporter", "jobs"],
+      "properties": {
+        "wordpress": { "$ref": "#/definitions/resources" },
+        "exporter": { "$ref": "#/definitions/resources" },
+        "jobs": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "cron": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schedule": { "type": "string", "minLength": 9 },
+        "activeDeadlineSeconds": { "type": "integer", "minimum": 30 }
+      }
+    },
+    "exporter": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string", "minLength": 1 },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$" }
+          }
+        },
+        "port": { "$ref": "#/definitions/port" }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "hostnames": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+        },
+        "parentRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "$ref": "#/definitions/name" },
+              "namespace": { "$ref": "#/definitions/name" },
+              "sectionName": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "serviceMonitor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "interval": { "type": "string", "pattern": "^[0-9]+[sm]$" }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "s3Names": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$" }
+        },
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "labels": { "$ref": "#/definitions/labels" } }
+        },
+        "cache": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "labels": { "$ref": "#/definitions/labels" } }
+        },
+        "prometheus": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "namespace": { "$ref": "#/definitions/name" },
+            "labels": { "$ref": "#/definitions/labels" }
+          }
+        },
+        "otlp": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "namespace": { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)?$" },
+            "labels": { "$ref": "#/definitions/labels" },
+            "port": { "$ref": "#/definitions/port" }
+          }
+        }
+      }
+    },
+    "podDisruptionBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "minAvailable": { "type": "integer", "minimum": 0 }
       }
     },
     "global": {
