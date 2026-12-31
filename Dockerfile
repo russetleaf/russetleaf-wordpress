@@ -10,7 +10,8 @@
 #   composer  the Composer binary
 #   downloads the files fetched by URL, each checked against its SHA-256 checksum
 #   otel      builds the OpenTelemetry extension with PIE (no PIE or compiler in the result)
-#   vendor    installs composer.lock without the development packages
+#   vendor    installs composer.lock without the development packages, the AWS SDK
+#             trimmed to the services the image uses
 #   ci        the base with the extension, Composer and the development packages' needs,
 #             for PHPCS, PHPStan and PHPUnit (docker build --target ci)
 #   final     the image (the default target)
@@ -72,7 +73,12 @@ FROM composer AS vendor
 ENV COMPOSER_VENDOR_DIR=/opt/russetleaf/vendor
 WORKDIR /usr/src/wordpress
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --no-interaction --no-progress --no-scripts --prefer-dist --optimize-autoloader
+# The install runs no scripts; the dump that follows runs only composer.json's own
+# pre-autoload-dump script, the AWS SDK's removeUnusedServices, which deletes every SDK
+# service client but those listed under extra.aws/aws-sdk-php (and those the SDK keeps
+# for its own use) before the autoloader is written again (improvements list I2-9).
+RUN composer install --no-dev --no-interaction --no-progress --no-scripts --prefer-dist --optimize-autoloader \
+  && composer dump-autoload --no-dev --no-interaction --optimize
 
 ########################################
 # The CI tools' environment: PHPCS, PHPStan and PHPUnit run here on the mounted repo

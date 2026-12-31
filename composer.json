@@ -53,6 +53,11 @@
         "sort-packages": true
     },
     "extra": {
+        "aws/aws-sdk-php": [
+            "S3",
+            "Sqs",
+            "Sts"
+        ],
         "installer-paths": {
             "wp-content/mu-plugins/{$name}/": [
                 "humanmade/s3-uploads",
@@ -73,6 +78,7 @@
         ],
         "lint:phpcs": "phpcs",
         "lint:phpstan": "phpstan analyse --no-progress --memory-limit=1G",
-        "test:unit": "phpunit"
+        "test:unit": "phpunit",
+        "pre-autoload-dump": "Aws\\Script\\Composer\\Composer::removeUnusedServices"
     }
 }
