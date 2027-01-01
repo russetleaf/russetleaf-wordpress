@@ -23,9 +23,10 @@ site:
   # WordPress's environment type (wp_get_environment_type()).
   environmentType: production
   # Whether WordPress always counts the site as HTTPS and requires it for the admin pages
-  # (RUSSETLEAF_FORCE_HTTPS; step 5.2's X-Forwarded-Proto decision, answered B on 2026-12-28). True wherever visitors arrive
-  # through Cloudflare; false only where the site is served over plain HTTP, as in the kind
-  # test, since WordPress then rewrites media addresses to https.
+  # (RUSSETLEAF_FORCE_HTTPS; step 5.2's X-Forwarded-Proto decision, answered B on
+  # 2026-12-28). True wherever visitors arrive through Cloudflare; false only where the
+  # site is served over plain HTTP, as in the kind test, since WordPress then rewrites
+  # media addresses to https.
   forceHttps: true
   # The title the first-run Job installs with; changed later in the admin screens.
   title: RussetLeaf
