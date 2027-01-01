@@ -103,6 +103,35 @@ mail:
   from: ""
   fromName: ""
 
+# Admin sign-in with Google through OpenID Connect (step 5.8, ADR 1008): the plugin
+# OpenID Connect Generic Client, configured by constants in config/wp-config.php from
+# these values, and the must-use plugin oidc-admins, which lets only allowedEmails in.
+# Off by default until a site's overlay turns it on, once the Secret exists; on, the
+# first-run Job activates the plugin and the network policy allows the endpoints' hosts.
+oidc:
+  enabled: false
+  # Google's, from its discovery document
+  # (https://accounts.google.com/.well-known/openid-configuration, read 2026-12-28).
+  # The network policy allows the four endpoints' hostnames on 443.
+  # PENDING step 5.8 decision 7 (the operator's): whether WordPress's pods may reach
+  # Google's OpenID Connect endpoints, and how.
+  issuer: https://accounts.google.com
+  endpoints:
+    login: https://accounts.google.com/o/oauth2/v2/auth
+    token: https://oauth2.googleapis.com/token
+    userinfo: https://openidconnect.googleapis.com/v1/userinfo
+    jwks: https://www.googleapis.com/oauth2/v3/certs
+  # The addresses that may sign in (RL_OIDC_ALLOWED_EMAILS); empty refuses everyone, so
+  # the chart refuses to render with oidc on and none listed.
+  allowedEmails: []
+  # The Workspace domain the ID token's hd claim must equal (RL_OIDC_HOSTED_DOMAIN):
+  # russetleaf.dev in production and staging; empty turns the hd check off, for the ci
+  # test's Dex identity only, which has no hd claim.
+  hostedDomain: ""
+  # The Secret with the keys client_id and client_secret, from the External Secret
+  # wordpress-oidc-client (Secrets Manager: rl/onprem/wordpress/oidc-client).
+  secretName: wordpress-oidc-client
+
 # No value for personal-data exports: the image's must-use plugin privacy-exports always
 # writes them at the media bucket's root, <bucket>/wp-personal-data-exports/, outside the
 # uploads/ prefix the media distribution may read (spec 5.2, decision 8A, finding 12c).

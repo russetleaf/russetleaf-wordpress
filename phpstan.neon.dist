@@ -8,6 +8,7 @@ parameters:
         - wp-content/mu-plugins/russetleaf-loader.php
         - wp-content/mu-plugins/harden-users
         - wp-content/mu-plugins/metrics
+        - wp-content/mu-plugins/oidc-admins
         - wp-content/mu-plugins/privacy-exports
         - wp-content/mu-plugins/s3-endpoint
         - wp-content/mu-plugins/security-headers

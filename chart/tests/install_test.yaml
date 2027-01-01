@@ -91,6 +91,25 @@ tests:
       - failedTemplate:
           errorMessage: install.adminEmail must be set
 
+  - it: activates the sign-in plugin when it is not active, then flushes the rewrite rules (step 5.8)
+    template: templates/install-job.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'if wp plugin is-active daggerhart-openid-connect-generic; then\n'
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'wp plugin activate daggerhart-openid-connect-generic\n *wp rewrite flush\n'
+
+  - it: leaves the sign-in plugin alone when oidc is off
+    template: templates/install-job.yaml
+    set:
+      oidc.enabled: false
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: daggerhart-openid-connect-generic
+
   - it: puts the HTTPRoute in wave 1, after the Job
     template: templates/httproute.yaml
     asserts:

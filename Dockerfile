@@ -69,6 +69,11 @@ FROM composer AS vendor
 # Installed at the final image's paths, since the autoloader finds the plugins' classes
 # by paths relative to the vendor folder: the project at the code path, the vendor
 # folder outside the web root.
+# PENDING step 5.8 decision 1 (the operator's): composer.json locks the OIDC plugin
+# daggerhart-openid-connect-generic at ~3.12.1, which has no Password Login setting;
+# the recommended option D moves it to 3.13.0 to turn off password logins for people.
+# PENDING step 5.8 decision 6 (the operator's): whether the OIDC plugin is a supplier,
+# listed in the supplier register (recommended B: one WordPress row naming each plugin).
 ENV COMPOSER_VENDOR_DIR=/opt/russetleaf/vendor
 WORKDIR /usr/src/wordpress
 COPY composer.json composer.lock ./
