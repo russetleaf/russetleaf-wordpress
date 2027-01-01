@@ -43,20 +43,6 @@ function add_action( $hook, $callback, $priority = 10, $args = 1 ) {
 	return add_filter( $hook, $callback, $priority, $args );
 }
 
-$GLOBALS['russetleaf_test_json_errors'] = array();
-
-/**
- * Records the error WordPress's wp_send_json_error() would send, then ends the call, as
- * WordPress's ends the request.
- *
- * @param mixed $data The error.
- * @throws RuntimeException Always.
- */
-function wp_send_json_error( $data = null ) {
-	$GLOBALS['russetleaf_test_json_errors'][] = $data;
-	throw new RuntimeException( 'wp_send_json_error' );
-}
-
 /**
  * Records a removed action, in $GLOBALS['russetleaf_test_removed'].
  *
