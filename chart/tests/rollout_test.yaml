@@ -1,0 +1,240 @@
+# helm-unittest: the Rollout, its two Services, its AnalysisTemplate and the HTTPRoute's
+# backends (step 6.2; decision 1 PENDING, recommendation A built). Run with
+# `helm unittest chart`.
+# This program is licensed under the terms of the GNU General Public License v3.0.
+suite: the Rollout
+templates:
+  - templates/rollout.yaml
+  - templates/rollout-services.yaml
+  - templates/analysistemplate.yaml
+  - templates/httproute.yaml
+  - templates/deployment.yaml
+release:
+  name: wordpress
+  namespace: wordpress
+values:
+  - ../ci/production-values.yaml
+tests:
+  - it: renders no Rollout, Services or AnalysisTemplate by default (staging, kind)
+    set:
+      rollout.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/rollout.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/rollout-services.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/analysistemplate.yaml
+
+  - it: keeps the HTTPRoute on the Service wordpress while the Rollout is off
+    template: templates/httproute.yaml
+    set:
+      rollout.enabled: false
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs
+          value:
+            - name: wordpress
+              port: 80
+
+  - it: references the Deployment wordpress by workloadRef, scaled down progressively (decision 1, option A)
+    template: templates/rollout.yaml
+    asserts:
+      - isKind:
+          of: Rollout
+      - equal:
+          path: metadata.name
+          value: wordpress
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "1"
+      - equal:
+          path: spec.workloadRef
+          value:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: wordpress
+            scaleDown: progressively
+      - equal:
+          path: spec.replicas
+          value: 2
+      - notExists:
+          path: spec.template
+
+  - it: selects the same pods as the Deployment
+    template: templates/rollout.yaml
+    asserts:
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: wordpress
+            app.kubernetes.io/instance: wordpress
+            app.kubernetes.io/component: web
+
+  - it: shifts traffic through the HTTPRoute wordpress with the Gateway API plugin
+    template: templates/rollout.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.canary.stableService
+          value: wordpress-stable
+      - equal:
+          path: spec.strategy.canary.canaryService
+          value: wordpress-canary
+      - equal:
+          path: spec.strategy.canary.trafficRouting.plugins["argoproj-labs/gatewayAPI"]
+          value:
+            httpRoute: wordpress
+            namespace: wordpress
+
+  - it: steps 20, 50 and 100 percent with five-minute pauses, the analysis in the background
+    template: templates/rollout.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.canary.steps
+          value:
+            - setWeight: 20
+            - pause:
+                duration: 5m
+            - setWeight: 50
+            - pause:
+                duration: 5m
+            - setWeight: 100
+      - equal:
+          path: spec.strategy.canary.analysis.templates
+          value:
+            - templateName: wordpress-canary
+
+  - it: subscribes the Rollout's five triggers to rl-deploys
+    template: templates/rollout.yaml
+    asserts:
+      - equal:
+          path: metadata.annotations["notifications.argoproj.io/subscribe.on-rollout-step-completed.slack"]
+          value: rl-deploys
+      - equal:
+          path: metadata.annotations["notifications.argoproj.io/subscribe.on-rollout-paused.slack"]
+          value: rl-deploys
+      - equal:
+          path: metadata.annotations["notifications.argoproj.io/subscribe.on-rollout-aborted.slack"]
+          value: rl-deploys
+      - equal:
+          path: metadata.annotations["notifications.argoproj.io/subscribe.on-analysis-run-failed.slack"]
+          value: rl-deploys
+      - equal:
+          path: metadata.annotations["notifications.argoproj.io/subscribe.on-rollout-completed.slack"]
+          value: rl-deploys
+
+  - it: refuses the Rollout without the HTTPRoute
+    template: templates/rollout.yaml
+    set:
+      httpRoute.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "rollout.enabled needs httpRoute.enabled: the plugin shifts traffic through the HTTPRoute"
+
+  - it: renders wordpress-stable and wordpress-canary on the site's port only
+    template: templates/rollout-services.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: wordpress-stable
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: wordpress-canary
+        documentIndex: 1
+      - equal:
+          path: spec.ports
+          value:
+            - name: http
+              port: 80
+              targetPort: http
+              protocol: TCP
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: wordpress
+            app.kubernetes.io/instance: wordpress
+            app.kubernetes.io/component: web
+
+  - it: names both Services as the HTTPRoute's backends, all traffic on stable
+    template: templates/httproute.yaml
+    asserts:
+      - equal:
+          path: spec.rules[0].backendRefs
+          value:
+            - name: wordpress-stable
+              port: 80
+              weight: 100
+            - name: wordpress-canary
+              port: 80
+              weight: 0
+
+  - it: judges the canary's own Envoy cluster, with a minimum request count (decision 2, A)
+    template: templates/analysistemplate.yaml
+    asserts:
+      - isKind:
+          of: AnalysisTemplate
+      - equal:
+          path: metadata.name
+          value: wordpress-canary
+      - matchRegex:
+          path: spec.metrics[0].provider.prometheus.query
+          pattern: 'envoy_cluster_name="ingress/cilium-gateway-ingress-public/wordpress_wordpress-canary_80",envoy_response_code_class="5"'
+      - matchRegex:
+          path: spec.metrics[0].provider.prometheus.query
+          pattern: 'or on\(\) vector\(0\)'
+      - matchRegex:
+          path: spec.metrics[0].provider.prometheus.query
+          pattern: 'and on\(\) sum\(increase\(envoy_cluster_upstream_rq_xx\{envoy_cluster_name="[^"]+"\}\[2m\]\)\) >= 20'
+      - matchRegex:
+          path: spec.metrics[1].provider.prometheus.query
+          pattern: 'histogram_quantile\(0\.95, sum by \(le\) \(rate\(envoy_cluster_upstream_rq_time_bucket\{envoy_cluster_name="ingress/cilium-gateway-ingress-public/wordpress_wordpress-canary_80"\}\[2m\]\)\)\)'
+      - matchRegex:
+          path: spec.metrics[1].provider.prometheus.query
+          pattern: '>= 20'
+
+  - it: passes under 1% errors and 1,000 ms, fails at or above, and is Inconclusive with no result
+    template: templates/analysistemplate.yaml
+    asserts:
+      - equal:
+          path: spec.metrics[0].successCondition
+          value: len(result) > 0 && result[0] < 0.01
+      - equal:
+          path: spec.metrics[0].failureCondition
+          value: len(result) > 0 && result[0] >= 0.01
+      - equal:
+          path: spec.metrics[1].successCondition
+          value: len(result) > 0 && result[0] < 1000
+      - equal:
+          path: spec.metrics[1].failureCondition
+          value: len(result) > 0 && result[0] >= 1000
+      - equal:
+          path: spec.metrics[0].failureLimit
+          value: 2
+      - equal:
+          path: spec.metrics[0].interval
+          value: 1m
+
+  - it: spreads the Rollout's pods by their own ReplicaSet hash
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].matchLabelKeys
+          value:
+            - pod-template-hash
+            - rollouts-pod-template-hash
+
+  - it: leaves the Deployment's spread keys unchanged while the Rollout is off
+    template: templates/deployment.yaml
+    set:
+      rollout.enabled: false
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].matchLabelKeys
+          value:
+            - pod-template-hash

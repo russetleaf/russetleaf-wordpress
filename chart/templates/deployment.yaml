@@ -9,6 +9,9 @@ first, and the HTTPRoute (wave 1) waits for it to be healthy.
 - liveness: /healthz (Apache and PHP only), so a database outage does not restart pods.
 - The rotation job restarts this Deployment (kubectl rollout restart); the Application
   ignores the restart annotation (ADR 1047).
+- With rollout.enabled (step 6.2, decision 1 PENDING, recommendation A), the Rollout
+  wordpress references this Deployment by workloadRef and scales it to zero; its pod
+  template is still the one here, and a change to it is a canary release.
 This program is licensed under the terms of the GNU General Public License v3.0.
 */ -}}
 apiVersion: apps/v1
@@ -63,6 +66,10 @@ spec:
           # is not held back by the old ReplicaSet's pods.
           matchLabelKeys:
             - pod-template-hash
+            {{- if $.Values.rollout.enabled }}
+            # The Rollout's pods carry rollouts-pod-template-hash in its place (step 6.2).
+            - rollouts-pod-template-hash
+            {{- end }}
       {{- end }}
       containers:
         - name: wordpress

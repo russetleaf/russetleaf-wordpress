@@ -28,3 +28,7 @@ httpRoute:
 networkPolicy:
   s3Names:
     - rl-ci-media-test.s3.amazonaws.com
+# Step 6.2: the Rollout, its two Services and its AnalysisTemplate (decision 1 PENDING,
+# recommendation A), so every check renders them.
+rollout:
+  enabled: true

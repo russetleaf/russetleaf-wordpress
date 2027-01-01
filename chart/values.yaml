@@ -264,3 +264,55 @@ networkPolicy:
 podDisruptionBudget:
   enabled: true
   minAvailable: 1
+
+# Argo Rollouts (Phase 1 step 6.2): canary releases through the HTTPRoute's weights,
+# judged by the gateway's Envoy figures for the canary backend.
+# PENDING: step 6.2's decision 1 (how WordPress becomes a Rollout) waits on the operator.
+# What is built is its recommendation A: a Rollout wordpress that references this
+# Deployment by workloadRef, which the controller scales down as the Rollout's pods come
+# up (scaleDown). Option B (the chart renders a Rollout in place of the Deployment) is not
+# built. Off by default, so staging and the kind tests keep the plain Deployment; the
+# on-premises overlay turns it on only in the same change as the rotation job's restart
+# of the Rollout (spec 6.2, decision 1, option A's risk).
+rollout:
+  enabled: false
+  scaleDown: progressively
+  # The plan's canary steps; the analysis runs in the background from the first step.
+  steps:
+    - setWeight: 20
+    - pause:
+        duration: 5m
+    - setWeight: 50
+    - pause:
+        duration: 5m
+    - setWeight: 100
+  # The AnalysisTemplate wordpress-canary (decision 2, decided A): the canary Service is
+  # its own backend of the HTTPRoute, so the gateway's Envoy keeps its own figures, under
+  # the Envoy cluster <envoyClusterPrefix>/<namespace>_<release>-canary_80 (the format
+  # measured on the cluster on 2026-12-27; read again after the first canary, spec 6.2's
+  # "For the verifier"). A query returns nothing while the canary has served fewer than
+  # minRequests requests in the window, so an idle canary meets neither condition, is
+  # Inconclusive and pauses the Rollout rather than passing.
+  analysis:
+    prometheusAddress: http://monitoring-kube-prometheus-prometheus.monitoring.svc:9090
+    envoyClusterPrefix: ingress/cilium-gateway-ingress-public
+    interval: 1m
+    # The first measurement waits one window, so it reads the canary's own traffic.
+    initialDelay: 2m
+    window: 2m
+    failureLimit: 2
+    minRequests: 20
+    # Under 1% 5xx responses, and the 95th percentile under 1,000 ms (the design's
+    # latency threshold).
+    maxErrorRatio: 0.01
+    maxP95LatencyMs: 1000
+  # The Rollout's subscriptions to Argo Rollouts' Slack service (platform/argo-rollouts
+  # in russetleaf-gitops holds the triggers, the templates and the token).
+  notifications:
+    slackChannel: rl-deploys
+    triggers:
+      - on-analysis-run-failed
+      - on-rollout-aborted
+      - on-rollout-completed
+      - on-rollout-paused
+      - on-rollout-step-completed

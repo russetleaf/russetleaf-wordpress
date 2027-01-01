@@ -24,6 +24,11 @@
       "type": "string",
       "pattern": "^[0-9]+(\\.[0-9]+)?(m|Ki|Mi|Gi)?$"
     },
+    "duration": {
+      "description": "A duration as Argo Rollouts writes it: a number and s, m or h.",
+      "type": "string",
+      "pattern": "^[0-9]+(s|m|h)$"
+    },
     "resources": {
       "description": "Requests for CPU and memory and a memory limit; no CPU limit (ADR 1026).",
       "type": "object",
@@ -338,6 +343,61 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "minAvailable": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "rollout": {
+      "description": "Argo Rollouts (step 6.2): a Rollout that references the Deployment, its two Services and its AnalysisTemplate.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "scaleDown": { "type": "string", "enum": ["never", "onsuccess", "progressively"] },
+        "steps": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "maxProperties": 1,
+            "properties": {
+              "setWeight": { "type": "integer", "minimum": 0, "maximum": 100 },
+              "pause": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "duration": { "$ref": "#/definitions/duration" }
+                }
+              }
+            }
+          }
+        },
+        "analysis": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prometheusAddress": { "type": "string", "pattern": "^https?://" },
+            "envoyClusterPrefix": { "type": "string", "minLength": 1 },
+            "interval": { "$ref": "#/definitions/duration" },
+            "initialDelay": { "$ref": "#/definitions/duration" },
+            "window": { "$ref": "#/definitions/duration" },
+            "failureLimit": { "type": "integer", "minimum": 0 },
+            "minRequests": { "type": "integer", "minimum": 1 },
+            "maxErrorRatio": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+            "maxP95LatencyMs": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "notifications": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "slackChannel": { "type": "string" },
+            "triggers": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^on-[a-z-]+$" }
+            }
+          }
+        }
       }
     },
     "global": {
